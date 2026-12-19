@@ -2,11 +2,12 @@
 # Clone the job's repository into the workspace and switch to the job's branch.
 # A job that is run again after a lost runner goes on from what it pushed.
 set -e
+forge="${MACHINIST_FORGE_URL:-https://github.com}"
 delay="${MACHINIST_CLONE_RETRY_DELAY:-2}"
 attempt=1
 while true; do
   status=0
-  gh repo clone "$MACHINIST_REPO" . -- --quiet || status=$?
+  git clone --quiet "$forge/$MACHINIST_REPO.git" . || status=$?
   if [ "$status" -eq 0 ]; then
     break
   fi
