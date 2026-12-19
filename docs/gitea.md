@@ -85,9 +85,17 @@ kubernetes:
   private_networks: [10.0.0.5/32]
 ```
 
-Then run `machinist kubernetes install` again. A server on another port, such as `:3000`, needs
-HTTPS on 443 in front of it (a reverse proxy or a Gateway), or a local or Docker runner. See
-[Runners](runners.md).
+Then run `machinist kubernetes install` again. Every job can then reach whatever that address
+serves on port 443. If it is a shared reverse proxy, that includes every other site behind it,
+whatever name the job asks for, so give Gitea an address of its own where you can.
+
+- The address must be outside the cluster. A LoadBalancer address in the same cluster is
+  translated to a pod's address before the NetworkPolicy sees it, so the proxy can't connect.
+- The cluster's DNS must resolve the name to that address.
+- A server on another port, such as `:3000`, needs HTTPS on 443 in front of it, or a local or
+  Docker runner.
+
+See [Runners](runners.md).
 
 ## Security
 

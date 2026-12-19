@@ -17,6 +17,7 @@ import (
 	"github.com/owainlewis/machinist/internal/config"
 	"github.com/owainlewis/machinist/internal/protocol"
 	"github.com/owainlewis/machinist/internal/runner"
+	"go.yaml.in/yaml/v3"
 )
 
 const fixtureRun = "run_0123456789abcdef01234567"
@@ -838,5 +839,25 @@ func TestPrintInstallWritesTheObjectsAsYAML(t *testing.T) {
 	bad.Image = "example.test/runner:latest"
 	if err := (Connector{Config: bad}).PrintInstall(&out); err == nil {
 		t.Fatal("printed an invalid configuration")
+	}
+}
+
+func TestPrintInstallRoundTrips(t *testing.T) {
+	cfg := configuration()
+	cfg.AllowedHosts = []string{"gitea.example.test"}
+	cfg.PrivateNetworks = []string{"10.21.2.3/32"}
+	var out strings.Builder
+	if err := (Connector{Config: cfg}).PrintInstall(&out); err != nil {
+		t.Fatal(err)
+	}
+	decoder := yaml.NewDecoder(strings.NewReader(out.String()))
+	for _, want := range (Connector{Config: cfg}).InstallObjects() {
+		var got any
+		if err := decoder.Decode(&got); err != nil {
+			t.Fatal(err)
+		}
+		if gotJSON, wantJSON := string(mustJSON(got)), string(mustJSON(want)); gotJSON != wantJSON {
+			t.Fatalf("printed object differs:\n got %s\nwant %s", gotJSON, wantJSON)
+		}
 	}
 }

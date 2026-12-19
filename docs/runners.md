@@ -214,7 +214,7 @@ Kubernetes runners have no `login` option. To allow more hosts, such as a privat
 registry or a [Gitea](gitea.md) server, add them to `allowed_hosts` and run `kubernetes install`
 again. The proxy reaches them on port 443 only, and only at public addresses. For a server
 with a private address, also list its address in `private_networks`. Each entry is one narrow
-range (/24 or narrower for IPv4, /64 for IPv6), every job can reach it, and only the proxy is
+range in a private range (/24 or narrower for IPv4, /64 or narrower for IPv6), every job can reach it, and only the proxy is
 let through to it.
 
 ### Running the runner in the cluster

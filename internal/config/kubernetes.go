@@ -29,8 +29,7 @@ type Kubernetes struct {
 }
 
 // validatePrivateNetwork accepts one narrow, private range. A wide range would
-// let every job reach a whole network, and loopback, link-local (cloud
-// metadata) and multicast are never destinations.
+// let every job reach a whole network.
 func validatePrivateNetwork(network string) error {
 	prefix, err := netip.ParsePrefix(network)
 	if err != nil {
@@ -39,11 +38,12 @@ func validatePrivateNetwork(network string) error {
 	if prefix != prefix.Masked() {
 		return fmt.Errorf("kubernetes.private_networks: entry %q has host bits set; write %s", network, prefix.Masked())
 	}
-	addr := prefix.Addr()
-	if addr.IsLoopback() || addr.IsLinkLocalUnicast() || addr.IsMulticast() || addr.IsUnspecified() || addr.Is4In6() {
-		return fmt.Errorf("kubernetes.private_networks: entry %q is not a range jobs may reach", network)
+	// Only private ranges (RFC 1918, fc00::/7): public addresses need no entry,
+	// and loopback, link-local (cloud metadata) and NAT64 ranges are refused.
+	if !prefix.Addr().IsPrivate() || prefix.Addr().Is4In6() {
+		return fmt.Errorf("kubernetes.private_networks: entry %q is not a private range (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 or fc00::/7)", network)
 	}
-	if limit := map[bool]int{true: 24, false: 64}[addr.Is4()]; prefix.Bits() < limit {
+	if limit := map[bool]int{true: 24, false: 64}[prefix.Addr().Is4()]; prefix.Bits() < limit {
 		return fmt.Errorf("kubernetes.private_networks: entry %q is wider than /%d; list the servers' addresses", network, limit)
 	}
 	return nil
