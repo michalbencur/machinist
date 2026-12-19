@@ -13,6 +13,7 @@ import (
 	"github.com/owainlewis/machinist/internal/config"
 	"github.com/owainlewis/machinist/internal/controlplane"
 	"github.com/owainlewis/machinist/internal/factory"
+	"github.com/owainlewis/machinist/internal/forge"
 	"github.com/owainlewis/machinist/internal/ghclient"
 	"github.com/owainlewis/machinist/internal/harness"
 	"github.com/owainlewis/machinist/internal/tickets"
@@ -104,20 +105,26 @@ func newRunnerCommand(options *commandOptions) *cobra.Command {
 			return daemon.Run(command.Context())
 		},
 	})
-	var repository string
+	var repository, forgeKind, forgeURL string
 	check := &cobra.Command{
 		Use:   "check",
 		Short: "Run one step that reaches a repository, to prove this runner works",
 		Args:  cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
+			site, err := forge.NewSite(forge.Kind(forgeKind), forgeURL)
+			if err != nil {
+				return err
+			}
 			runnerConfig, executor, err := loadRunner(command.Context(), options)
 			if err != nil {
 				return err
 			}
-			return agentrunner.Check(command.Context(), executor, runnerConfig, repository, options.stdout)
+			return agentrunner.Check(command.Context(), executor, runnerConfig, site, repository, options.stdout)
 		},
 	}
 	check.Flags().StringVar(&repository, "repo", "", "repository to reach, as owner/name")
+	check.Flags().StringVar(&forgeKind, "forge", "", "the forge the repository is on: github (the default) or gitea, as forge.kind in the control plane's config")
+	check.Flags().StringVar(&forgeURL, "forge-url", "", "the forge's address, as forge.url in the control plane's config; required for gitea")
 	_ = check.MarkFlagRequired("repo")
 	root.AddCommand(check)
 	return root

@@ -284,7 +284,7 @@ func TestDockerRunnerStartAndCheckValidateRuntimeAndDefaults(t *testing.T) {
 		if exitCode := Execute(t.Context(), []string{"runner", "check", "--repo=owner/repo", "--config=" + path}, strings.NewReader(""), &stdout, &stderr, "test"); exitCode != 0 {
 			t.Fatalf("check exit=%d stdout=%q stderr=%q", exitCode, stdout.String(), stderr.String())
 		}
-		if !strings.Contains(stdout.String(), "ok: a step reached owner/repo, with 1 variables from env") {
+		if !strings.Contains(stdout.String(), "ok: a step reached owner/repo on GitHub, with 1 variables from env") {
 			t.Fatalf("check stdout=%q", stdout.String())
 		}
 		if runtime.GOOS == "linux" && (!strings.Contains(stderr.String(), "runc") || !strings.Contains(stderr.String(), "runsc")) {

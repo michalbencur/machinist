@@ -34,7 +34,10 @@ and belong to the bot.
 other repository the token covers. Run one deployment per trust domain. A
 [GitHub App](docs/github-app.md) removes this: each run's token reaches its own repository
 alone, cannot change workflows or settings, and expires after an hour. The app's private key
-stays on the control plane.
+stays on the control plane. On [Gitea](docs/gitea.md), which has no apps, every run gets the
+bot user's long-lived token, so limit the bot to the repositories Machinist works on. The
+control plane gives Gitea runs only to runners that send the forge's address with the token,
+so a token never goes to github.com.
 
 **Machinist tokens are powerful.** A person's token can read run history and assign work that
 tells an agent to reveal its runner's credentials. Treat it as equal to the GitHub login and the
