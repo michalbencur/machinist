@@ -7,6 +7,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -606,4 +607,27 @@ func TestRunnerStartDiagnosticsAndMissingEnv(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A runner does not know its forge before it polls, so only a token that is
+// GitHub's goes to GitHub.
+func TestRunnerAsksGitHubAboutOnlyGitHubTokens(t *testing.T) {
+	for _, test := range []struct {
+		name, token string
+		asks        bool
+	}{
+		{"Gitea token", "0123456789abcdef0123456789abcdef01234567", false},
+		{"fine-grained GitHub token", "github_pat_abc", false},
+		{"classic GitHub token", "ghp_abc", true},
+		{"gh's own login", "", true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			github := fakegh.Install(t, "bot")
+			env := map[string]string{"GH_TOKEN": test.token}
+			checkTokenScopes(t.Context(), io.Discard, func(name string) string { return env[name] })
+			if asked := len(github.Calls()) > 0; asked != test.asks {
+				t.Fatalf("asked GitHub = %v, calls = %q", asked, github.Calls())
+			}
+		})
+	}
 }

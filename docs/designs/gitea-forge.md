@@ -161,8 +161,14 @@ Each slice is one PR that passes `just check`.
     - Runners send the forge kinds they know (`forges` in the poll). On Gitea the control plane
       answers HTTP 409 to a runner that does not name it.
     - `machinist runner check` takes `--forge` and `--forge-url`.
-    - Kubernetes needs the Gitea host in `allowed_hosts`. Its probe still checks github.com,
-      which stays on the default allowlist.
+    - Kubernetes needs the Gitea host in `allowed_hosts`. Its egress proxy allows only port
+      443 at public addresses, so a Gitea server on a private network needs a local or Docker
+      runner. Its probe still checks github.com, which stays on the default allowlist.
+    - At startup, a runner asks GitHub about its token's scopes only for a classic GitHub
+      token. It does not know its forge yet, and a Gitea token must never reach github.com.
+    - A reload that changes the forge is refused; changing forge needs a restart.
+    - Later: an outdated runner gets HTTP 409 and logs that it needs an update, but Setup does
+      not name it. Setup does not cache the Gitea sign-in check.
   - The end-to-end check passed against Gitea in a container. A shell-only pipeline cloned,
     pushed, opened the pull request, then posted the gate comment and label. Once a commit
     status passed, the control plane merged it and deleted the branch, and the job ended

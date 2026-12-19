@@ -93,7 +93,7 @@ function FactsSkeleton({ rows }) {
 
 function GitHubSkeleton() {
   return <div className="settings-skeleton" role="status" aria-busy="true">
-    <span className="sr-only">Asking GitHub</span>
+    <span className="sr-only">Asking {forgeName()}</span>
     <FactsSkeleton rows={[
       ["64px", "124px", "72%"],
       ["88px", "184px", "60%"],

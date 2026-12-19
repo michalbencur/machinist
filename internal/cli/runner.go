@@ -142,21 +142,33 @@ func loadRunner(ctx context.Context, options *commandOptions) (config.Runner, ag
 	if runnerConfig.Docker != nil {
 		executor, err := agentrunner.NewDocker(ctx, runnerConfig, options.stderr)
 		if err == nil {
-			// A failed scope lookup must not prevent the runner from taking work.
-			if scopes, scopeErr := ghclient.New().TokenScopes(ctx); scopeErr == nil {
-				warnAboutTokenScopes(options.stderr, scopes)
-			}
+			checkTokenScopes(ctx, options.stderr, os.Getenv)
 		}
 		return runnerConfig, executor, err
 	}
 	executor, err := agentrunner.NewLocal(runnerConfig)
 	if err == nil {
-		// A failed scope lookup must not prevent the runner from taking work.
-		if scopes, scopeErr := ghclient.New().TokenScopes(ctx); scopeErr == nil {
-			warnAboutTokenScopes(options.stderr, scopes)
-		}
+		checkTokenScopes(ctx, options.stderr, os.Getenv)
 	}
 	return runnerConfig, executor, err
+}
+
+// checkTokenScopes warns about a classic GitHub token's scopes. It asks
+// GitHub only about a token that is GitHub's: a classic token (ghp_), the
+// only kind with scopes, or none, when gh uses its own GitHub login. A
+// runner does not know its forge before it polls, and a Gitea token must
+// never go to github.com. A failed lookup must not stop the runner.
+func checkTokenScopes(ctx context.Context, stderr io.Writer, getenv func(string) string) {
+	token := strings.TrimSpace(getenv("GH_TOKEN"))
+	if token == "" {
+		token = strings.TrimSpace(getenv("GITHUB_TOKEN"))
+	}
+	if token != "" && !strings.HasPrefix(token, "ghp_") {
+		return
+	}
+	if scopes, err := ghclient.New().TokenScopes(ctx); err == nil {
+		warnAboutTokenScopes(stderr, scopes)
+	}
 }
 
 // warnAboutTokenScopes warns about a classic token's scopes. GitHub App and

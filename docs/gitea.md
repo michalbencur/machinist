@@ -75,9 +75,11 @@ The merge gate's tripwire holds a pull request that changes `.gitea/workflows/` 
 
 ## Kubernetes runners
 
-The egress proxy allows only listed hosts. Add the Gitea server's host to `allowed_hosts` in
-the Kubernetes runner's config, and run `machinist kubernetes install` again. See
-[Runners](runners.md).
+The egress proxy allows only listed hosts, only on port 443, and only at public addresses. So
+Kubernetes runners can reach a Gitea server only when it is served over HTTPS on port 443 at a
+public address. A server on a private network, or on another port such as `:3000`, needs a
+local or Docker runner. Add the Gitea server's host to `allowed_hosts` in the Kubernetes
+runner's config, and run `machinist kubernetes install` again. See [Runners](runners.md).
 
 ## Security
 
