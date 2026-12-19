@@ -228,29 +228,54 @@ func firstLine(text string, limit int) string {
 // reports, or, without that header, until a short page; never past maxPages.
 func list[T any](ctx context.Context, f *Forge, operation, path string, query url.Values) ([]T, error) {
 	var all []T
+	err := each(ctx, f, operation, path, query, func(item T) bool {
+		all = append(all, item)
+		return true
+	})
+	return all, err
+}
+
+// each pages through a listing as list does, handing each item to keep
+// until it returns false.
+func each[T any](ctx context.Context, f *Forge, operation, path string, query url.Values, keep func(T) bool) error {
+	seen := 0
 	for page := 1; page <= maxPages; page++ {
-		paged := url.Values{}
-		for key, values := range query {
-			paged[key] = values
-		}
-		paged.Set("page", fmt.Sprint(page))
-		paged.Set("limit", fmt.Sprint(pageSize))
 		var items []T
-		header, err := f.decode(ctx, operation, http.MethodGet, path, paged, nil, &items)
+		header, err := f.decode(ctx, operation, http.MethodGet, path, paged(query, page), nil, &items)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		all = append(all, items...)
-		if len(items) == 0 {
-			break
-		}
-		if total, err := strconv.Atoi(header.Get("X-Total-Count")); err == nil {
-			if len(all) >= total {
-				break
+		for _, item := range items {
+			if !keep(item) {
+				return nil
 			}
-		} else if len(items) < pageSize {
-			break
+		}
+		seen += len(items)
+		if lastPage(header, seen, len(items)) {
+			return nil
 		}
 	}
-	return all, nil
+	return nil
+}
+
+func paged(query url.Values, page int) url.Values {
+	copied := url.Values{}
+	for key, values := range query {
+		copied[key] = values
+	}
+	copied.Set("page", strconv.Itoa(page))
+	copied.Set("limit", strconv.Itoa(pageSize))
+	return copied
+}
+
+// lastPage says whether a page that brought the count seen to seen, with
+// got items on it, was the last.
+func lastPage(header http.Header, seen, got int) bool {
+	if got == 0 {
+		return true
+	}
+	if total, err := strconv.Atoi(header.Get("X-Total-Count")); err == nil {
+		return seen >= total
+	}
+	return got < pageSize
 }

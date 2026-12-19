@@ -23,7 +23,11 @@ type repo struct {
 	AllowRebase       bool   `json:"allow_rebase"`
 	AllowRebaseMerge  bool   `json:"allow_rebase_explicit"`
 	AllowFastForward  bool   `json:"allow_fast_forward_only_merge"`
-	Permissions       *struct {
+	// The update styles, for bringing a branch up to date with its base.
+	DefaultUpdateStyle string `json:"default_update_style"`
+	AllowMergeUpdate   bool   `json:"allow_merge_update"`
+	AllowRebaseUpdate  bool   `json:"allow_rebase_update"`
+	Permissions        *struct {
 		Admin bool `json:"admin"`
 	} `json:"permissions"`
 }

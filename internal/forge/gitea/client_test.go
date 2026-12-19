@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -38,8 +39,9 @@ func TestFindPRSkipsForksAndOtherBranches(t *testing.T) {
 	fake.Pulls = []*fakePull{
 		{Number: 1, Head: "machinist/t_1", HeadRepo: "someone/repo", Mergeable: true},
 		{Number: 2, Head: "machinist/t_2", HeadRepo: "owner/repo", Mergeable: true},
-		{Number: 3, Head: "machinist/t_1", HeadRepo: "owner/repo", State: "closed"},
-		{Number: 4, Head: "machinist/t_1", HeadRepo: "owner/repo", State: "closed", Merged: true, MergeSHA: "ABC"},
+		{Number: 3, Head: "machinist/t_1", HeadRepo: "owner/repo", State: "closed", ClosedSeq: 1},
+		{Number: 4, Head: "machinist/t_1", HeadRepo: "owner/repo", State: "closed", Merged: true, MergeSHA: "ABC", ClosedSeq: 2},
+		{Number: 5, Head: "machinist/t_1", HeadRepo: "someone/repo", State: "closed", ClosedSeq: 3},
 	}
 	found, err := client.FindPR(t.Context(), "owner/repo", "machinist/t_1")
 	if err != nil || found == nil || found.Number != 4 || found.State != forge.PRMerged || found.MergeSHA != "abc" || found.MergedAt.IsZero() {
@@ -47,15 +49,22 @@ func TestFindPRSkipsForksAndOtherBranches(t *testing.T) {
 	}
 }
 
-func TestFindPRPagesThroughEveryPullRequest(t *testing.T) {
+func TestFindPRPagesUntilItFindsTheBranch(t *testing.T) {
 	fake, client := newFakeGitea(t)
-	for i := range 75 {
+	for i := range 95 {
 		fake.Pulls = append(fake.Pulls, &fakePull{Number: i + 1, Head: "other", HeadRepo: "owner/repo"})
 	}
-	// The oldest is listed last, on the third page of 30.
-	fake.Pulls[0].Head = "machinist/t_1"
+	// The newest open one is on the third page of 30, oldest first, and it
+	// stops there.
+	fake.Pulls[74].Head = "machinist/t_1"
 	found, err := client.FindPR(t.Context(), "owner/repo", "machinist/t_1")
-	if err != nil || found == nil || found.Number != 1 {
+	if err != nil || found == nil || found.Number != 75 || found.State != forge.PROpen {
+		t.Fatalf("found = %+v, err = %v", found, err)
+	}
+	if len(fake.Requests) != 3 {
+		t.Fatalf("requests = %q; want three pages", fake.Requests)
+	}
+	if found, err := client.FindPR(t.Context(), "owner/repo", "machinist/none"); err != nil || found != nil {
 		t.Fatalf("found = %+v, err = %v", found, err)
 	}
 }
@@ -105,9 +114,39 @@ func TestPullRequestUpdatesWhenItCannotReadTheProtection(t *testing.T) {
 	if err := client.UpdateBranch(t.Context(), "owner/repo", 7); err != nil || fake.Pulls[0].MergeBase != "base1" {
 		t.Fatalf("err = %v, merge base = %q", err, fake.Pulls[0].MergeBase)
 	}
-	// Gitea answers HTTP 500 for a branch already up to date.
+	// Gitea answers HTTP 500 for a branch already up to date, and says why
+	// only to site admins.
+	fake.HideErrors = true
 	if err := client.UpdateBranch(t.Context(), "owner/repo", 7); err != nil {
 		t.Fatalf("updating an up-to-date branch: %v", err)
+	}
+	// A 500 on a branch still behind is a failure.
+	fake.Pulls[0].MergeBase = "old"
+	fake.Fail["POST /pulls/7/update"] = http.StatusInternalServerError
+	if err := client.UpdateBranch(t.Context(), "owner/repo", 7); err == nil {
+		t.Fatal("a failed update of a branch still behind counted as done")
+	}
+}
+
+func TestUpdateBranchUsesTheRepositorysUpdateStyle(t *testing.T) {
+	fake, client := newFakeGitea(t)
+	fake.Pulls = []*fakePull{{Number: 7, Head: "b", HeadRepo: "owner/repo", MergeBase: "old"}}
+	fake.UpdateStyle = "rebase"
+	if err := client.UpdateBranch(t.Context(), "owner/repo", 7); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestChecksReadEveryPageOfStatuses(t *testing.T) {
+	fake, client := newFakeGitea(t)
+	fake.Pulls = []*fakePull{{Number: 7, Head: "b", HeadSHA: "abc", HeadRepo: "owner/repo"}}
+	for i := range 35 {
+		fake.Statuses["abc"] = append(fake.Statuses["abc"], map[string]string{"context": "job " + strconv.Itoa(i), "status": "success"})
+	}
+	fake.Statuses["abc"][34]["status"] = "failure"
+	checks, err := client.Checks(t.Context(), "owner/repo", 7)
+	if err != nil || len(checks) != 35 || checks[34].State != forge.CheckFail {
+		t.Fatalf("checks = %d, err = %v", len(checks), err)
 	}
 }
 
@@ -136,6 +175,16 @@ func TestChecksReadTheHeadsCommitStatuses(t *testing.T) {
 	}
 	if !slices.Equal(checks, want) {
 		t.Fatalf("checks = %+v", checks)
+	}
+}
+
+func TestBehindBlocksAFastForwardOnlyMerge(t *testing.T) {
+	fake, client := newFakeGitea(t)
+	fake.Pulls = []*fakePull{{Number: 7, Head: "b", HeadRepo: "owner/repo", Mergeable: true, MergeBase: "old", Base: "main"}}
+	fake.MergeStyle = "fast-forward-only"
+	fake.FastForward = true
+	if pr, err := client.PullRequest(t.Context(), "owner/repo", 7); err != nil || pr.MergeState != forge.MergeBehind {
+		t.Fatalf("pr = %+v, err = %v", pr, err)
 	}
 }
 

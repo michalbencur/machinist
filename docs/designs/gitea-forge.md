@@ -135,6 +135,12 @@ Each slice is one PR that passes `just check`.
     - Once the merged branch is deleted, `head.ref` is `refs/pull/N/head` and only
       `head.label` keeps the branch name.
     - Labels are listed sorted by name, and added by ID.
+    - The combined status pages its statuses (30 by default), so every page is read.
+    - A failed request answers HTTP 500 with its message hidden from all but site admins.
+  - Known limit: the base head's age comes from its committer date. So a base that moved by a
+    fast-forward of old commits can read as a conflict for up to two minutes while Gitea
+    rechecks. A pull request titled `WIP:` also reads as a conflict, because Gitea marks it
+    unmergeable.
 - [ ] **5. Wiring, setup and docs.**
   - Build the Gitea forge from config. Setup checks verify token, repository access and branch
     protection, and hide App, OAuth and Issues.

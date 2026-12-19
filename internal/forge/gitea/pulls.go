@@ -52,6 +52,11 @@ func (b branch) branchName() string {
 	return b.Ref
 }
 
+// behind says whether the base branch moved on since the merge base.
+func (p pull) behind() bool {
+	return p.MergeBase != "" && p.Base.SHA != "" && !strings.EqualFold(p.MergeBase, p.Base.SHA)
+}
+
 func (p pull) state() forge.PRState {
 	switch {
 	case p.Merged:
@@ -86,30 +91,30 @@ func (f *Forge) pull(ctx context.Context, operation, repository string, number i
 }
 
 // FindPR finds the pull request from branch in repository itself, not a
-// fork: the open one, or else the newest.
+// fork: the open one, or else the one closed last. Each listing is in an
+// order that an update during the scan cannot change, and stops at a match.
 func (f *Forge) FindPR(ctx context.Context, repository, branchName string) (*forge.PRRef, error) {
 	path, err := repositoryPath(repository, "pulls")
 	if err != nil {
 		return nil, err
 	}
-	pulls, err := list[pull](ctx, f, "find pull request", path, url.Values{"state": {"all"}, "sort": {"recentupdate"}})
-	if err != nil {
-		return nil, err
+	for _, query := range []url.Values{
+		{"state": {"open"}, "sort": {"oldest"}},
+		{"state": {"closed"}, "sort": {"recentclose"}},
+	} {
+		var found *forge.PRRef
+		err := each(ctx, f, "find pull request", path, query, func(candidate pull) bool {
+			if candidate.Head.branchName() != branchName || candidate.Head.Repo == nil || !strings.EqualFold(candidate.Head.Repo.FullName, repository) {
+				return true
+			}
+			found = candidate.reference()
+			return false
+		})
+		if err != nil || found != nil {
+			return found, err
+		}
 	}
-	var found *forge.PRRef
-	for _, candidate := range pulls {
-		if candidate.Head.branchName() != branchName || candidate.Head.Repo == nil || !strings.EqualFold(candidate.Head.Repo.FullName, repository) {
-			continue
-		}
-		reference := candidate.reference()
-		if reference.State == forge.PROpen {
-			return reference, nil
-		}
-		if found == nil || reference.Number > found.Number {
-			found = reference
-		}
-	}
-	return found, nil
+	return nil, nil
 }
 
 // PullRequest reads a pull request. Gitea reports no merge state, so it is
@@ -141,12 +146,16 @@ func (f *Forge) PullRequest(ctx context.Context, repository string, number int) 
 		if f.now().Sub(base.Commit.Timestamp) < checkingFor {
 			pr.MergeState = forge.MergeUnknown
 		}
-	case found.MergeBase != "" && found.Base.SHA != "" && !strings.EqualFold(found.MergeBase, found.Base.SHA):
-		// Behind matters only when the base branch refuses outdated
-		// branches, as GitHub reports BEHIND only then.
+	case found.behind():
+		// Behind matters only when it stops the merge: when the base branch
+		// refuses outdated branches, as GitHub reports BEHIND only then, or
+		// when only a fast-forward may merge.
 		outdated, err := f.blocksOutdated(ctx, repository, found.Base.Ref)
 		if err != nil {
 			return forge.PullRequest{}, err
+		}
+		if !outdated {
+			outdated = f.mergeStyle(ctx, repository) == "fast-forward-only"
 		}
 		if outdated {
 			pr.MergeState = forge.MergeBehind
@@ -214,19 +223,26 @@ func (f *Forge) Checks(ctx context.Context, repository string, number int) ([]fo
 	if err != nil {
 		return nil, err
 	}
-	var combined struct {
-		Statuses []struct {
-			Context   string `json:"context"`
-			Status    string `json:"status"`
-			TargetURL string `json:"target_url"`
-		} `json:"statuses"`
-	}
-	if err := f.do(ctx, "read checks", http.MethodGet, path, nil, nil, &combined); err != nil {
-		return nil, err
-	}
-	checks := make([]forge.Check, 0, len(combined.Statuses))
-	for _, status := range combined.Statuses {
-		checks = append(checks, forge.Check{Name: status.Context, State: CheckState(status.Status), Link: status.TargetURL})
+	checks := []forge.Check{}
+	for page := 1; page <= maxPages; page++ {
+		// The combined status pages its statuses, one per context.
+		var combined struct {
+			Statuses []struct {
+				Context   string `json:"context"`
+				Status    string `json:"status"`
+				TargetURL string `json:"target_url"`
+			} `json:"statuses"`
+		}
+		header, err := f.decode(ctx, "read checks", http.MethodGet, path, paged(nil, page), nil, &combined)
+		if err != nil {
+			return nil, err
+		}
+		for _, status := range combined.Statuses {
+			checks = append(checks, forge.Check{Name: status.Context, State: CheckState(status.Status), Link: status.TargetURL})
+		}
+		if lastPage(header, len(checks), len(combined.Statuses)) {
+			break
+		}
 	}
 	return checks, nil
 }
@@ -296,20 +312,42 @@ func (f *Forge) mergeStyle(ctx context.Context, repository string) string {
 	return fallback
 }
 
-// UpdateBranch merges the base branch into the pull request's branch.
-// Gitea answers HTTP 500 when the branch is already up to date, which is
-// what was wanted.
+// UpdateBranch brings the pull request's branch up to date with its base,
+// in the repository's update style when it is allowed. Gitea answers HTTP 500
+// when the branch is already up to date, and hides why from all but site
+// admins, so a 500 counts as done when the branch is no longer behind.
 func (f *Forge) UpdateBranch(ctx context.Context, repository string, number int) error {
 	path, err := repositoryPath(repository, "pulls", strconv.Itoa(number), "update")
 	if err != nil {
 		return err
 	}
-	err = f.do(ctx, "update branch", http.MethodPost, path, url.Values{"style": {"merge"}}, nil, nil)
+	err = f.do(ctx, "update branch", http.MethodPost, path, url.Values{"style": {f.updateStyle(ctx, repository)}}, nil, nil)
 	var failure *Error
-	if errors.As(err, &failure) && strings.HasSuffix(failure.Message, " is up to date") {
+	if !errors.As(err, &failure) || failure.Status != http.StatusInternalServerError {
+		return err
+	}
+	found, readErr := f.pull(ctx, "read pull request", repository, number)
+	if readErr == nil && !found.behind() {
 		return nil
 	}
 	return err
+}
+
+// updateStyle is the repository's default update style when it is allowed,
+// else whichever is, else merge.
+func (f *Forge) updateStyle(ctx context.Context, repository string) string {
+	repo, err := f.repository(ctx, repository)
+	if err != nil {
+		return "merge"
+	}
+	allowed := map[string]bool{"merge": repo.AllowMergeUpdate, "rebase": repo.AllowRebaseUpdate}
+	if allowed[repo.DefaultUpdateStyle] {
+		return repo.DefaultUpdateStyle
+	}
+	if !repo.AllowMergeUpdate && repo.AllowRebaseUpdate {
+		return "rebase"
+	}
+	return "merge"
 }
 
 // Reviews lists the submitted reviews of a pull request. Gitea has no bot
