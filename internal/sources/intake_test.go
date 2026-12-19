@@ -2,10 +2,11 @@ package sources
 
 import (
 	"errors"
-	githubforge "github.com/owainlewis/machinist/internal/forge/github"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	githubforge "github.com/owainlewis/machinist/internal/forge/github"
 
 	"github.com/owainlewis/machinist/internal/fakegh"
 	"github.com/owainlewis/machinist/internal/ghclient"

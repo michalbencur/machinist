@@ -4,11 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/owainlewis/machinist/internal/forge"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/owainlewis/machinist/internal/forge"
 )
 
 // fakeGitHub is one pull request. Each look reads views and checks from the

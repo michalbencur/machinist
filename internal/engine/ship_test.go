@@ -4,11 +4,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"github.com/owainlewis/machinist/internal/forge"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/owainlewis/machinist/internal/forge"
 
 	"github.com/owainlewis/machinist/internal/factory"
 	"github.com/owainlewis/machinist/internal/protocol"

@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/owainlewis/machinist/internal/forge"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,11 +12,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/owainlewis/machinist/internal/forge"
+
+	_ "modernc.org/sqlite"
+
 	"github.com/owainlewis/machinist/internal/factory"
 	"github.com/owainlewis/machinist/internal/protocol"
 	"github.com/owainlewis/machinist/internal/ship"
 	"github.com/owainlewis/machinist/internal/tickets"
-	_ "modernc.org/sqlite"
 )
 
 const (

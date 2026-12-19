@@ -34,7 +34,10 @@ func TestKind(t *testing.T) {
 		"cancelled classified":  {err: fmt.Errorf("%w: %w", context.Canceled, &clientError{kind: ErrorRefused}), want: ErrorTransient, transient: true},
 		"plain rate limit text": {err: errors.New("API rate limit exceeded (HTTP 429)"), want: ErrorRateLimit, rateLimit: true, transient: true},
 		"plain network failure": {err: errors.New("dial tcp: connection refused"), want: ErrorTransient, transient: true},
-		"plain other":           {err: errors.New("Not Found (HTTP 404)"), want: ErrorFailed},
+		// Only a forge client reads HTTP statuses; plain text that names
+		// one is not trusted to classify.
+		"plain not found text":    {err: errors.New("Not Found (HTTP 404)"), want: ErrorFailed},
+		"plain server error text": {err: errors.New("Bad Gateway (HTTP 503)"), want: ErrorFailed},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := Kind(tc.err); got != tc.want {

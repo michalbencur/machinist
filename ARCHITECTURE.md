@@ -239,8 +239,8 @@ internal/engine        job state machine, run queue, leases, PR Steward, webhook
 internal/ship          merge-gate evaluation, check watcher, branch updates and merge handoff
 internal/sources       schedules, GitHub Issues and Linear pollers, and the single intake path
 internal/forge         what Machinist needs from the forge: pull requests, checks, reviews, issues, commits, error kinds
-internal/forge/github  the GitHub forge: translates gh's states and errors into forge's
-internal/ghclient      gh CLI wrapper, with no shell
+internal/forge/github  the GitHub forge: translates gh's merge states and check buckets into forge's
+internal/ghclient      gh CLI wrapper, with no shell; its errors report their forge error kind
 internal/githubapp     short-lived, one-repository tokens and bot identity from a GitHub App
 internal/githubauth    process-scoped GitHub credential environment for runners
 internal/factory       loads pipelines (and legacy presets), agents, prompts, scripts, automations and manifests

@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	githubforge "github.com/owainlewis/machinist/internal/forge/github"
 	"io"
 	"net"
 	"net/http"
@@ -14,6 +13,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/owainlewis/machinist/internal/forge"
+	githubforge "github.com/owainlewis/machinist/internal/forge/github"
 
 	"github.com/owainlewis/machinist/internal/config"
 	"github.com/owainlewis/machinist/internal/factory"
@@ -304,7 +306,7 @@ func TestNewLogsFactoryWarningWhenOutdated(t *testing.T) {
 	}
 }
 
-func TestGitHubAnswerPreservesTransientErrorsAndStripsRefusals(t *testing.T) {
+func TestForgeAnswerPreservesTransientErrorsAndStripsRefusals(t *testing.T) {
 	if got := forgeAnswer(nil); got != nil {
 		t.Fatalf("forgeAnswer(nil) = %v", got)
 	}
@@ -318,8 +320,8 @@ func TestGitHubAnswerPreservesTransientErrorsAndStripsRefusals(t *testing.T) {
 
 	rateLimitErr := &ghclient.Error{Kind: ghclient.ErrorRateLimit, Operation: "merge pull request", Detail: "API rate limit exceeded (HTTP 403)"}
 	got = forgeAnswer(rateLimitErr)
-	if !errors.As(got, &transient) || !ghclient.IsRateLimit(got) {
-		t.Fatalf("rate limit error = %T (%v), want *ship.TransientError recognized by ghclient.IsRateLimit", got, got)
+	if !errors.As(got, &transient) || !forge.IsRateLimit(got) {
+		t.Fatalf("rate limit error = %T (%v), want *ship.TransientError recognized by forge.IsRateLimit", got, got)
 	}
 
 	refusalErr := &ghclient.Error{Kind: ghclient.ErrorCommand, Operation: "merge pull request", Detail: "Required review is missing"}

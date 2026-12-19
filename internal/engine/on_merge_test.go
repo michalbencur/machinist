@@ -3,12 +3,13 @@ package engine_test
 import (
 	"context"
 	"errors"
-	"github.com/owainlewis/machinist/internal/forge"
 	"maps"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/owainlewis/machinist/internal/forge"
 
 	"github.com/owainlewis/machinist/internal/engine"
 	"github.com/owainlewis/machinist/internal/factory"
