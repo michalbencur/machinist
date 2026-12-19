@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/owainlewis/machinist/internal/forge"
 	"strings"
 	"testing"
 	"time"
@@ -297,7 +298,7 @@ func TestFailedJobWithOpenPRMergedByHumanTransitionsToDone(t *testing.T) {
 	e.FindPR = github.find
 
 	// CI fails, so the job transitions to failed with an open PR.
-	pull.checks = []ship.Check{{Name: "test", Bucket: "fail", Link: "https://ci.example.test/fail"}}
+	pull.checks = []forge.Check{{Name: "test", State: forge.CheckFail, Link: "https://ci.example.test/fail"}}
 	checkPRs(t, e)
 	if got := ticketOf(t, e, ticket.ID); got.State != tickets.StateFailed || got.PRState != tickets.PROpen || got.Shipping != "" {
 		t.Fatalf("after check failure: %+v", got)
@@ -350,7 +351,7 @@ func TestFailedJobWithOpenPRClosedByHumanStaysFailed(t *testing.T) {
 	github := &githubPRs{pr: PR{Number: 42}}
 	e.FindPR = github.find
 
-	pull.checks = []ship.Check{{Name: "test", Bucket: "fail"}}
+	pull.checks = []forge.Check{{Name: "test", State: forge.CheckFail}}
 	checkPRs(t, e)
 	if got := ticketOf(t, e, ticket.ID); got.State != tickets.StateFailed || got.PRState != tickets.PROpen {
 		t.Fatalf("after check failure: %+v", got)
@@ -399,7 +400,7 @@ func TestCancelledJobWithOpenPRReconcilesMergedAndClosedWithoutAutoMerge(t *test
 			e, pull, ticket := handedOver(t, true, &protocol.Ship{Verdict: ship.Accepted})
 			github := &githubPRs{pr: PR{Number: 42}}
 			e.FindPR = github.find
-			pull.checks = []ship.Check{{Name: "test", Bucket: "pass"}}
+			pull.checks = []forge.Check{{Name: "test", State: forge.CheckPass}}
 
 			if _, err := e.Store.Cancel(t.Context(), ticket.ID, "alice"); err != nil {
 				t.Fatal(err)
@@ -445,7 +446,7 @@ func TestFailedAndCancelledJobsWithOpenPRNeverRunShipOrSteward(t *testing.T) {
 		{
 			name: "failed",
 			setup: func(t *testing.T, e *Engine, pull *fakePull, ticket tickets.Ticket) {
-				pull.checks = []ship.Check{{Name: "test", Bucket: "fail"}}
+				pull.checks = []forge.Check{{Name: "test", State: forge.CheckFail}}
 				checkPRs(t, e)
 				if got := ticketOf(t, e, ticket.ID); got.State != tickets.StateFailed {
 					t.Fatalf("setup failed: got state %s", got.State)
@@ -477,8 +478,8 @@ func TestFailedAndCancelledJobsWithOpenPRNeverRunShipOrSteward(t *testing.T) {
 			pull.looks = 0
 			pull.merged = nil
 			pull.updated = 0
-			pull.pr.MergeStateStatus = "BEHIND"
-			pull.checks = []ship.Check{{Name: "test", Bucket: "fail"}}
+			pull.pr.MergeState = forge.MergeBehind
+			pull.checks = []forge.Check{{Name: "test", State: forge.CheckFail}}
 
 			checkPRs(t, e)
 			if github.calls != 1 {
@@ -493,8 +494,8 @@ func TestFailedAndCancelledJobsWithOpenPRNeverRunShipOrSteward(t *testing.T) {
 			}
 
 			// Also verify with passing/clean checks (would auto-merge on pr_ready).
-			pull.pr.MergeStateStatus = "CLEAN"
-			pull.checks = []ship.Check{{Name: "test", Bucket: "pass"}}
+			pull.pr.MergeState = forge.MergeReady
+			pull.checks = []forge.Check{{Name: "test", State: forge.CheckPass}}
 			checkPRs(t, e)
 			if github.calls != 2 {
 				t.Fatalf("FindPR calls on %s job = %d, want 2", tc.name, github.calls)

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/owainlewis/machinist/internal/forge"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -291,7 +292,7 @@ func TestWebhookForHandedOverPullRequest(t *testing.T) {
 		}
 
 		// Passing check merges automatically: no notification.
-		pull.checks = []ship.Check{{Name: "test", Bucket: "pass"}}
+		pull.checks = []forge.Check{{Name: "test", State: forge.CheckPass}}
 		checkPRs(t, e)
 		notifier.Wait()
 		if posts := spy.snapshot(); len(posts) != 0 {
@@ -307,10 +308,10 @@ func TestWebhookForHandedOverPullRequest(t *testing.T) {
 		e.AutoMerge = false
 		withPR(e)
 		pull := &fakePull{
-			pr:     ship.PullRequest{Number: 42, URL: "https://github.com/owner/repo/pull/42", State: "OPEN", MergeStateStatus: "CLEAN", HeadRefOid: "sha1"},
-			checks: []ship.Check{{Name: "test", Bucket: "pending"}},
+			pr:     forge.PullRequest{Number: 42, URL: "https://github.com/owner/repo/pull/42", State: "OPEN", MergeState: forge.MergeReady, Head: "sha1"},
+			checks: []forge.Check{{Name: "test", State: forge.CheckPending}},
 		}
-		e.PullRequests = func(string, int) ship.GitHub { return pull }
+		e.PullRequests = func(string, int) ship.Pull { return pull }
 		ticket := newPrivateTicket(t, e, "Review me")
 		run := assignRun(t, e)
 		completion := succeed(protocol.OutcomeNoChange, "Waiting on checks")
@@ -323,7 +324,7 @@ func TestWebhookForHandedOverPullRequest(t *testing.T) {
 			t.Fatalf("notified before checks finished: %+v", posts)
 		}
 
-		pull.checks = []ship.Check{{Name: "test", Bucket: "pass"}}
+		pull.checks = []forge.Check{{Name: "test", State: forge.CheckPass}}
 		checkPRs(t, e)
 		notifier.Wait()
 		posts := spy.snapshot()
@@ -345,7 +346,7 @@ func TestWebhookForHandedOverPullRequest(t *testing.T) {
 		e, pull, ticket := handedOver(t, true, &protocol.Ship{Verdict: ship.Accepted})
 		e.Notify = notifier
 
-		pull.checks = []ship.Check{{Name: "test", Bucket: "fail", Link: "https://ci.example.test/secret"}}
+		pull.checks = []forge.Check{{Name: "test", State: forge.CheckFail, Link: "https://ci.example.test/secret"}}
 		checkPRs(t, e)
 		notifier.Wait()
 		posts := spy.snapshot()

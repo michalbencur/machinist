@@ -3,6 +3,7 @@ package engine_test
 import (
 	"context"
 	"errors"
+	"github.com/owainlewis/machinist/internal/forge"
 	"maps"
 	"path/filepath"
 	"strings"
@@ -19,15 +20,15 @@ import (
 )
 
 type onMergeFakePull struct {
-	pr       ship.PullRequest
-	checks   []ship.Check
+	pr       forge.PullRequest
+	checks   []forge.Check
 	mergeSHA string
 	merged   []string
 }
 
-func (f *onMergeFakePull) PullRequest(context.Context) (ship.PullRequest, error) { return f.pr, nil }
-func (f *onMergeFakePull) Checks(context.Context) ([]ship.Check, error)          { return f.checks, nil }
-func (f *onMergeFakePull) UpdateBranch(context.Context) error                    { return nil }
+func (f *onMergeFakePull) PullRequest(context.Context) (forge.PullRequest, error) { return f.pr, nil }
+func (f *onMergeFakePull) Checks(context.Context) ([]forge.Check, error)          { return f.checks, nil }
+func (f *onMergeFakePull) UpdateBranch(context.Context) error                     { return nil }
 func (f *onMergeFakePull) Merge(_ context.Context, head string) (string, error) {
 	f.merged = append(f.merged, head)
 	return f.mergeSHA, nil
@@ -115,14 +116,14 @@ func newOnMergeTestEnv(t *testing.T) *onMergeTestEnv {
 		store:  store,
 		intake: intake,
 		pull: &onMergeFakePull{
-			pr: ship.PullRequest{
-				Number:           42,
-				URL:              "https://github.com/owner/repo/pull/42",
-				State:            "OPEN",
-				MergeStateStatus: "CLEAN",
-				HeadRefOid:       "headsha1",
+			pr: forge.PullRequest{
+				Number:     42,
+				URL:        "https://github.com/owner/repo/pull/42",
+				State:      "OPEN",
+				MergeState: forge.MergeReady,
+				Head:       "headsha1",
 			},
-			checks:   []ship.Check{{Name: "test", Bucket: "pass"}},
+			checks:   []forge.Check{{Name: "test", State: forge.CheckPass}},
 			mergeSHA: "automerge1111111111111111111111111111111",
 		},
 	}
@@ -141,7 +142,7 @@ func newOnMergeTestEnv(t *testing.T) *onMergeTestEnv {
 			copied := *env.pr
 			return &copied, nil
 		},
-		PullRequests: func(string, int) ship.GitHub {
+		PullRequests: func(string, int) ship.Pull {
 			return env.pull
 		},
 		Trigger: func(ctx context.Context, req engine.TriggerRequest) (tickets.Ticket, bool, error) {

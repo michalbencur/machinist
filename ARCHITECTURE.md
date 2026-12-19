@@ -238,6 +238,8 @@ internal/tickets       jobs (tickets), runs, automations, users, sessions, invit
 internal/engine        job state machine, run queue, leases, PR Steward, webhooks and posted messages
 internal/ship          merge-gate evaluation, check watcher, branch updates and merge handoff
 internal/sources       schedules, GitHub Issues and Linear pollers, and the single intake path
+internal/forge         what Machinist needs from the forge: pull requests, checks, reviews, issues, commits, error kinds
+internal/forge/github  the GitHub forge: translates gh's states and errors into forge's
 internal/ghclient      gh CLI wrapper, with no shell
 internal/githubapp     short-lived, one-repository tokens and bot identity from a GitHub App
 internal/githubauth    process-scoped GitHub credential environment for runners
