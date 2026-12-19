@@ -205,8 +205,9 @@ func applyGateLabel(ctx context.Context, options MergeOptions, pr forge.PullRequ
 	name, color, description := GateLabel(gate, willAutoMerge, options.AutoMerge)
 	labels, err := options.Forge.Labels(ctx, options.Repository, pr.Number)
 	if err != nil {
+		// Adding a label it already has does no harm; only the stale ones
+		// stay until the next run.
 		fmt.Fprintf(options.Log, "Could not read the labels on pull request #%d: %s\n", pr.Number, forge.Answer(err))
-		return
 	}
 	var hasTarget bool
 	var stale []string

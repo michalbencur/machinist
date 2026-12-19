@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -205,5 +206,31 @@ func TestBlockerNeedsAutoMergeAndAnAcceptedReview(t *testing.T) {
 		if got := Blocker(test.autoMerge, test.request); got != test.want {
 			t.Errorf("Blocker(%v, %+v) = %q, want %q", test.autoMerge, test.request, got, test.want)
 		}
+	}
+}
+
+// The comment and labels are best effort: when the forge refuses them, the
+// step says so and still hands the pull request over.
+func TestMergeHandsOverWhenCommentsAndLabelsFail(t *testing.T) {
+	for _, failing := range []string{"Comments", "PostComment", "Labels", "AddLabel"} {
+		t.Run(failing, func(t *testing.T) {
+			directory := control(t, accepted)
+			writeGate(t, directory, `{"decision":"approve","risk":"low","reason":"Safe."}`)
+			gh := newStep(forge.PROpen, "")
+			gh.Fail[failing] = errors.New("HTTP 502: Bad Gateway")
+			var log strings.Builder
+			if err := Merge(t.Context(), MergeOptions{Control: directory, Branch: "machinist/t_1", AutoMerge: true, RequireGate: true, Forge: gh, Repository: "o/r", Log: &log}); err != nil {
+				t.Fatal(err)
+			}
+			if request := handedOver(t, directory); request == nil || request.MergeGateDecision != GateApprove {
+				t.Fatalf("ship.json = %+v", request)
+			}
+			if !strings.Contains(log.String(), "Bad Gateway") {
+				t.Fatalf("log = %q", log.String())
+			}
+			if failing == "Labels" && !slices.Equal(gh.pr.Labels, []string{"merge-gate:auto-merge"}) {
+				t.Fatalf("labels = %q, want the outcome added anyway", gh.pr.Labels)
+			}
+		})
 	}
 }

@@ -776,7 +776,7 @@ func (c *Client) AddLabel(ctx context.Context, repository string, number int, na
 	if _, err := c.run(ctx, repository, "add label", nil, "pr", "edit", strconv.Itoa(number), "--repo", repository, "--add-label", name); err == nil {
 		return nil
 	}
-	if _, err := c.run(ctx, repository, "create label", nil, "label", "create", name, "--repo", repository, "--color", color, "--description", description, "--force"); err != nil {
+	if _, err := c.run(ctx, repository, "create label", nil, "label", "create", "--repo", repository, "--color", color, "--description", description, "--force", "--", name); err != nil {
 		return err
 	}
 	_, err := c.run(ctx, repository, "add label", nil, "pr", "edit", strconv.Itoa(number), "--repo", repository, "--add-label", name)

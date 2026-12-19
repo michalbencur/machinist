@@ -71,8 +71,8 @@ func readOpened(ctx context.Context, options OpenOptions, number int, did string
 
 // LabelPR puts a label on the open pull request on branch, if there is one.
 func LabelPR(ctx context.Context, repositories forge.Forge, repository, branch string, label forge.Label) error {
-	if label.Name == "" || strings.ContainsAny(label.Name, "\r\n") {
-		return errors.New("the label needs a one-line name")
+	if label.Name == "" || strings.ContainsAny(label.Name, "\r\n,") || strings.HasPrefix(label.Name, "-") {
+		return errors.New("the label needs a one-line name with no comma that does not start with -")
 	}
 	if len(label.Color) != 6 || strings.Trim(strings.ToLower(label.Color), "0123456789abcdef") != "" {
 		return fmt.Errorf("the label color %q is not six hex digits", label.Color)

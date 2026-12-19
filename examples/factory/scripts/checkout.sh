@@ -2,6 +2,7 @@
 # Clone the job's repository into the workspace and switch to the job's branch.
 # A job that is run again after a lost runner goes on from what it pushed.
 set -e
+# Machinist always sets MACHINIST_FORGE_URL, and signs git in to that forge.
 forge="${MACHINIST_FORGE_URL:-https://github.com}"
 delay="${MACHINIST_CLONE_RETRY_DELAY:-2}"
 attempt=1

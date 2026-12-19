@@ -99,7 +99,8 @@ case "$1 $2" in
   done
   exit 0;;
 "label create")
-  : > "$dir/label-$3"
+  for name do :; done
+  : > "$dir/label-$name"
   exit 0;;
 "pr checks")
   if [ "$(cat "$dir/checks" 2>/dev/null)" = none ]; then echo "no checks reported on the 'machinist/t_1' branch" >&2; exit 1; fi

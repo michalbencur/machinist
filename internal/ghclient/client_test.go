@@ -467,7 +467,7 @@ func TestPullRequestWritesThroughGH(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := github.Calls()
-	if !strings.Contains(strings.Join(calls, "\n"), "label create merge-gate:tripwire --repo owner/repo --color b60205 --description Held by tripwire --force") {
+	if !strings.Contains(strings.Join(calls, "\n"), "label create --repo owner/repo --color b60205 --description Held by tripwire --force -- merge-gate:tripwire") {
 		t.Fatalf("calls = %q", calls)
 	}
 	if err := client.AddLabel(ctx, "owner/repo", 7, "bug", "d73a4a", "Bug"); err != nil {

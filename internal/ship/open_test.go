@@ -77,7 +77,7 @@ func TestLabelPRLabelsTheOpenPullRequest(t *testing.T) {
 	if err := LabelPR(t.Context(), fake, "o/r", "machinist/none", label); err != nil || len(fake.Calls) != 3 {
 		t.Fatalf("err = %v, calls = %q", err, fake.Calls)
 	}
-	for _, bad := range []forge.Label{{Color: "ffffff"}, {Name: "x", Color: "#fff"}, {Name: "x", Color: "zzzzzz"}} {
+	for _, bad := range []forge.Label{{Color: "ffffff"}, {Name: "-h", Color: "ffffff"}, {Name: "a,b", Color: "ffffff"}, {Name: "x", Color: "#fff"}, {Name: "x", Color: "zzzzzz"}} {
 		if err := LabelPR(t.Context(), fake, "o/r", "machinist/t_1", bad); err == nil {
 			t.Errorf("%+v: no error", bad)
 		}
