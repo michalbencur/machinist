@@ -54,8 +54,11 @@ test("helpers", () => {
     setForge(undefined);
   }
   assert.equal(prLink({ repo: "owner/repo", pr_number: 4 }), "https://github.com/owner/repo/pull/4");
-  setForge({ kind: "gitea", url: "javascript:alert(1)" });
-  assert.equal(prLink({ repo: "owner/repo", pr_number: 4 }), "https://github.com/owner/repo/pull/4");
+  for (const url of ["javascript:alert(1)", "https://", "not a url"]) {
+    setForge({ kind: "gitea", url });
+    assert.equal(prLink({ repo: "owner/repo", pr_number: 4 }), "https://github.com/owner/repo/pull/4");
+    assert.equal(sourceLinkText("https://git.example.com/o/r"), "Open in git.example.com");
+  }
   setForge(undefined);
   assert.equal(formatDuration(5088), "5s");
   assert.equal(formatDuration(125000), "2m 5s");

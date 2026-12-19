@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/owainlewis/machinist/internal/forge"
-
 	"github.com/owainlewis/machinist/internal/githubauth"
 	"github.com/owainlewis/machinist/internal/harness"
 	"github.com/owainlewis/machinist/internal/protocol"
@@ -66,6 +65,15 @@ type Workspace struct {
 // PrepareWorkspace makes an empty workspace and writes the prompt beside it.
 // Nothing is cloned: checking out a repository is a step like any other.
 func PrepareWorkspace(options WorkspaceOptions) (Workspace, error) {
+	if options.Request.Forge != (forge.Site{}) {
+		// The control plane checked the site; check it again so credentials
+		// are never set up for an address that would not pass that check.
+		site, err := forge.NewSite(options.Request.Forge.Kind, options.Request.Forge.URL)
+		if err != nil {
+			return Workspace{}, fmt.Errorf("run request: %w", err)
+		}
+		options.Request.Forge = site
+	}
 	request := options.Request
 	if err := os.MkdirAll(options.Home, 0o700); err != nil {
 		return Workspace{}, err

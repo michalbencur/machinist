@@ -15,10 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/owainlewis/machinist/internal/forge"
-
 	"go.yaml.in/yaml/v3"
 
+	"github.com/owainlewis/machinist/internal/forge"
 	"github.com/owainlewis/machinist/internal/protocol"
 )
 

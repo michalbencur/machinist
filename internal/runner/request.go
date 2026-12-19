@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/owainlewis/machinist/internal/forge"
-
 	"github.com/owainlewis/machinist/internal/protocol"
 )
 

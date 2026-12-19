@@ -36,9 +36,10 @@ func GitHub() Site { return Site{Kind: KindGitHub, URL: GitHubURL} }
 // A Gitea address must use https, or http on this machine alone, so a token
 // never crosses a network in the clear.
 func NewSite(kind Kind, address string) (Site, error) {
+	kind = Kind(strings.ToLower(string(kind)))
 	switch kind {
 	case "", KindGitHub:
-		if address != "" && strings.TrimRight(address, "/") != GitHubURL {
+		if address != "" && !strings.EqualFold(strings.TrimRight(address, "/"), GitHubURL) {
 			return Site{}, fmt.Errorf("forge.url %q: the GitHub forge is github.com only", address)
 		}
 		return GitHub(), nil
@@ -56,6 +57,9 @@ func NewSite(kind Kind, address string) (Site, error) {
 	if parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" || parsed.Opaque != "" {
 		return Site{}, fmt.Errorf("forge.url %q: want only a scheme, a host and an optional path", address)
 	}
+	if strings.HasSuffix(parsed.Host, ":") {
+		return Site{}, fmt.Errorf("forge.url %q: invalid port", address)
+	}
 	if port := parsed.Port(); port != "" {
 		if number, err := strconv.Atoi(port); err != nil || number < 1 || number > 65535 {
 			return Site{}, fmt.Errorf("forge.url %q: invalid port", address)
@@ -70,8 +74,10 @@ func NewSite(kind Kind, address string) (Site, error) {
 	default:
 		return Site{}, fmt.Errorf("forge.url %q: want https", address)
 	}
+	// Git sends the path it asks credentials for decoded, so a path that
+	// needs escaping could never match: allow only plain segments.
 	path := strings.TrimRight(parsed.EscapedPath(), "/")
-	if strings.Contains(path, "/../") || strings.HasSuffix(path, "/..") || strings.Contains(path, "/./") || strings.HasSuffix(path, "/.") {
+	if path != strings.TrimRight(parsed.Path, "/") || strings.Contains(path, "/../") || strings.HasSuffix(path, "/..") || strings.Contains(path, "/./") || strings.HasSuffix(path, "/.") || strings.Contains(path, "//") {
 		return Site{}, fmt.Errorf("forge.url %q: invalid path", address)
 	}
 	return Site{Kind: kind, URL: parsed.Scheme + "://" + strings.ToLower(parsed.Host) + path}, nil

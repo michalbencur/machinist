@@ -120,6 +120,8 @@ Each slice is one PR that passes `just check`.
   - Build the Gitea forge from config. Setup checks verify token, repository access and branch
     protection, and hide App, OAuth and Issues.
   - Update the tripwire for `.gitea/workflows/` and the Kubernetes allowlist and probe.
+  - Assign Gitea runs only to runners that understand `RunRequest.Forge`. An older runner
+    would set up github.com credentials, and its clone would fail with a confusing error.
   - `machinist runner check` learns the forge, which it does not know yet, so it checks
     github.com.
   - Name the configured forge in user-facing copy: the new-job page ("Connect at least one

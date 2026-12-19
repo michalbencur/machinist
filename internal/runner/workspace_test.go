@@ -616,3 +616,18 @@ func TestStepsSeeTheForge(t *testing.T) {
 		})
 	}
 }
+
+func TestPrepareWorkspaceRejectsAnInvalidForge(t *testing.T) {
+	for _, site := range []forge.Site{
+		{Kind: forge.KindGitHub, URL: "https://evil.example"},
+		{Kind: forge.KindGitea, URL: "http://git.example.com"},
+		{Kind: "gitlab", URL: "https://gitlab.com"},
+	} {
+		request := stepsRequest()
+		request.Forge = site
+		root := t.TempDir()
+		if _, err := PrepareWorkspace(WorkspaceOptions{Request: request, Root: root, GitHubToken: "token", Home: filepath.Join(root, "home")}); err == nil || !strings.Contains(err.Error(), "forge") {
+			t.Errorf("site %+v: err = %v", site, err)
+		}
+	}
+}

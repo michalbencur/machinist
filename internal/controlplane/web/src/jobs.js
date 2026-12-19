@@ -66,11 +66,19 @@ export function noPullRequest(state) {
 
 // forge is where the control plane's repositories live, from /api/v1/me.
 // Until that arrives, and for an older control plane, it is github.com.
-const github = { kind: "github", url: "https://github.com" };
+const github = { kind: "github", url: "https://github.com", host: "github.com" };
 let forge = github;
 
 export function setForge(site) {
-  forge = site?.url && /^https?:\/\//i.test(site.url) ? { kind: site.kind || "github", url: site.url.replace(/\/+$/, "") } : github;
+  forge = github;
+  if (!site?.url) return;
+  try {
+    const parsed = new URL(site.url);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return;
+    forge = { kind: site.kind || "github", url: site.url.replace(/\/+$/, ""), host: parsed.hostname };
+  } catch {
+    // An address that does not parse leaves links on github.com.
+  }
 }
 
 export function forgeName() {
@@ -201,7 +209,7 @@ const siteNames = { "linear.app": "Linear", "github.com": "GitHub", "atlassian.n
 export function sourceLinkText(link) {
   let host;
   try { host = new URL(link).hostname.replace(/^www\./, ""); } catch { return "Open the original"; }
-  if (forge.kind !== "github" && host === new URL(forge.url).hostname) return `Open in ${forgeName()}`;
+  if (forge.kind !== "github" && host === forge.host) return `Open in ${forgeName()}`;
   const site = Object.keys(siteNames).find(name => host === name || host.endsWith(`.${name}`));
   return `Open in ${site ? siteNames[site] : host}`;
 }

@@ -11,9 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/owainlewis/machinist/internal/forge"
-
 	"github.com/owainlewis/machinist/internal/factory"
+	"github.com/owainlewis/machinist/internal/forge"
 	"github.com/owainlewis/machinist/internal/protocol"
 	"github.com/owainlewis/machinist/internal/tickets"
 )

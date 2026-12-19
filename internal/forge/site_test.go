@@ -30,6 +30,12 @@ func TestNewSite(t *testing.T) {
 		"gitea bad port":     {kind: KindGitea, address: "https://git.example.com:0", err: "invalid port"},
 		"gitea dot segments": {kind: KindGitea, address: "https://example.com/a/../b", err: "invalid path"},
 		"unknown kind":       {kind: "gitlab", address: "https://gitlab.com", err: "want github or gitea"},
+		"kind any case":      {kind: "Gitea", address: "https://git.example.com", want: Site{Kind: KindGitea, URL: "https://git.example.com"}},
+		"github any case":    {kind: "GitHub", address: "HTTPS://GITHUB.COM", want: GitHub()},
+		"empty port":         {kind: KindGitea, address: "https://git.example.com:", err: "invalid port"},
+		"escaped dots":       {kind: KindGitea, address: "https://example.com/%2e%2e/x", err: "invalid path"},
+		"escaped space":      {kind: KindGitea, address: "https://example.com/a%20b", err: "invalid path"},
+		"double slash":       {kind: KindGitea, address: "https://example.com//gitea", err: "invalid path"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := NewSite(tc.kind, tc.address)
