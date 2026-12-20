@@ -44,6 +44,8 @@ the job, the job keeps its ID and gets a new run.
   verdict alone does not authorize a merge. See [Merge policies](docs/merge-policies.md).
 - **PR Steward** can requeue work to address failed checks or merge conflicts within
   the configured retry limit.
+- A **reply** is a comment that runs an ended job again on the same branch: on the issue the
+  job came from, or on its open pull request from someone in `github.pr_reply_users`.
 
 ## Naming rules
 

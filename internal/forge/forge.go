@@ -160,6 +160,9 @@ type PRRef struct {
 	MergedAt  time.Time
 	ClosedAt  time.Time
 	CreatedAt time.Time
+	// UpdatedAt is when anything on the pull request last changed, such as
+	// a comment or review. Zero when the forge did not say.
+	UpdatedAt time.Time
 	// MergeSHA is the commit landed on the base branch when State is PRMerged.
 	MergeSHA string
 }

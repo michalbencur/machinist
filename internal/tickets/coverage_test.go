@@ -347,6 +347,21 @@ func TestStoreCursorLastReportMarkPostedStillShippingAndSanitizeDSN(t *testing.T
 	if got, ok, err := store.Cursor(ctx, "github", "owner/repo"); err != nil || !ok || !got.Equal(t2) {
 		t.Fatalf("updated Cursor = (%v, %v, %v), want %v", got, ok, err, t2)
 	}
+	// Deleting one source's cursors keeps every other source's.
+	for _, job := range []string{"t_1", "t_2"} {
+		if err := store.SetCursor(ctx, "pr-replies", job, t1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.DeleteCursors(ctx, "pr-replies"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := store.Cursor(ctx, "pr-replies", "t_1"); err != nil || ok {
+		t.Fatalf("Cursor after DeleteCursors = (ok=%v, err=%v)", ok, err)
+	}
+	if got, ok, err := store.Cursor(ctx, "github", "owner/repo"); err != nil || !ok || !got.Equal(t2) {
+		t.Fatalf("another source's Cursor after DeleteCursors = (%v, %v, %v)", got, ok, err)
+	}
 
 	// LastReport, UnpostedMessages, and MarkPosted.
 	ticket, _, err := store.CreateTicket(ctx, NewTicket{

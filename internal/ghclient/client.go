@@ -377,6 +377,7 @@ type PRRef struct {
 	MergedAt  time.Time
 	ClosedAt  time.Time
 	CreatedAt time.Time
+	UpdatedAt time.Time
 	// MergeSHA is the commit SHA landed on the base branch when State is StateMerged.
 	MergeSHA string
 }
@@ -387,7 +388,7 @@ func (c *Client) FindPR(ctx context.Context, repository, branch string) (*PRRef,
 	if err := validRepository(repository); err != nil {
 		return nil, err
 	}
-	output, err := c.run(ctx, repository, "find PR", nil, "pr", "list", "--repo", repository, "--head", branch, "--state", "all", "--limit", "100", "--json", "number,state,isCrossRepository,mergedAt,closedAt,createdAt,mergeCommit")
+	output, err := c.run(ctx, repository, "find PR", nil, "pr", "list", "--repo", repository, "--head", branch, "--state", "all", "--limit", "100", "--json", "number,state,isCrossRepository,mergedAt,closedAt,createdAt,updatedAt,mergeCommit")
 	if err != nil {
 		return nil, err
 	}
@@ -398,6 +399,7 @@ func (c *Client) FindPR(ctx context.Context, repository, branch string) (*PRRef,
 		MergedAt          *time.Time `json:"mergedAt"`
 		ClosedAt          *time.Time `json:"closedAt"`
 		CreatedAt         *time.Time `json:"createdAt"`
+		UpdatedAt         *time.Time `json:"updatedAt"`
 		MergeCommit       *struct {
 			OID string `json:"oid"`
 		} `json:"mergeCommit"`
@@ -419,6 +421,9 @@ func (c *Client) FindPR(ctx context.Context, repository, branch string) (*PRRef,
 		}
 		if candidate.CreatedAt != nil {
 			reference.CreatedAt = *candidate.CreatedAt
+		}
+		if candidate.UpdatedAt != nil {
+			reference.UpdatedAt = *candidate.UpdatedAt
 		}
 		if reference.State == StateMerged && candidate.MergeCommit != nil {
 			reference.MergeSHA = strings.TrimSpace(candidate.MergeCommit.OID)

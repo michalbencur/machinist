@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -74,6 +75,29 @@ func TestLoadConfigTakesIssuesOnGitea(t *testing.T) {
 	}
 	if !loaded.GitHubIssues.Enabled() || loaded.GitHubIssues.EffectiveLabel() != "machinist" {
 		t.Fatalf("github_issues = %+v, want it on with the default label", loaded.GitHubIssues)
+	}
+}
+
+func TestLoadConfigReadsPRReplyUsers(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	writeTestFile(t, path, "github:\n  handle: machinist-bot\n  pr_reply_users: [\" alice \", \"\", Bob]\n")
+	loaded, err := LoadConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(loaded.GitHub.PRReplyUsers, []string{"alice", "Bob"}) {
+		t.Fatalf("pr_reply_users = %q", loaded.GitHub.PRReplyUsers)
+	}
+	for body, want := range map[string]string{
+		"github:\n  pr_reply_users: [\"al ice\"]\n":                             `invalid login "al ice"`,
+		"github:\n  handle: machinist-bot\n  pr_reply_users: [Machinist-Bot]\n": "is github.handle",
+		"github:\n  pr_reply_users: [\"machinist[bot]\"]\n":                     "is an app",
+		"github:\n  pr_reply_users: [owner/alice]\n":                            `invalid login "owner/alice"`,
+	} {
+		writeTestFile(t, path, body)
+		if _, err := LoadConfig(path); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("LoadConfig(%q) = %v, want an error with %q", body, err, want)
+		}
 	}
 }
 

@@ -30,6 +30,7 @@ func (f Forge) FindPR(ctx context.Context, repository, branch string) (*forge.PR
 		MergedAt:  found.MergedAt,
 		ClosedAt:  found.ClosedAt,
 		CreatedAt: found.CreatedAt,
+		UpdatedAt: found.UpdatedAt,
 		MergeSHA:  found.MergeSHA,
 	}, nil
 }

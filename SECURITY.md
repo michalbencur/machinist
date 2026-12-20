@@ -25,6 +25,16 @@ start work, but that limits who starts work, not what an issue says. The real li
 the login's permissions and branch protection. On a repository that accepts outside pull
 requests, automatic merging needs branch protection with human review.
 
+**Pull request replies are gated by a list of logins.** With `github.pr_reply_users` set, a
+comment or review from a listed login on a job's open pull request runs the job again, and its
+text steers the agent. Anyone who can read a repository can comment on it, and the list is the
+only check, on GitHub and on Gitea: Machinist does not ask the forge whether the commenter can
+write. A forge login must match without case. When a listed person renames or deletes their
+account, take the old login off the list at once, because someone else can register it. A
+comment is read as it stands when Machinist reads it, under its author's name, so someone with
+the rights to edit others' comments can change what a listed reviewer said before Machinist
+reads it.
+
 **Steps can read their credentials.** Every step can read `GH_TOKEN` and every variable
 in the runner's `env`. Use dedicated service accounts with narrow scopes and provider spend limits. Every
 `GH_TOKEN` should be fine-grained, limited to connected repositories, without admin rights,

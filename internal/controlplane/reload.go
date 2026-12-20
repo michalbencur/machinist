@@ -157,6 +157,7 @@ func (s *Server) Reload(ctx context.Context) (ReloadResult, error) {
 		effectiveConfig.GitHub.Handle,
 		effectiveConfig.GitHub.AutoMerges(),
 		effectiveConfig.GitHub.StewardRetryLimit(),
+		effectiveConfig.GitHub.PRReplyUsers,
 		tokens,
 		identity,
 	)
@@ -297,6 +298,9 @@ func diffReload(prevCfg config.Config, prevKeyHash [32]byte, prevFac *factory.Fa
 	}
 	if nextCfg.GitHub.StewardRetryLimit() != prevCfg.GitHub.StewardRetryLimit() {
 		changed = append(changed, fmt.Sprintf("github.steward_retries: %d -> %d", prevCfg.GitHub.StewardRetryLimit(), nextCfg.GitHub.StewardRetryLimit()))
+	}
+	if !slices.Equal(prevCfg.GitHub.PRReplyUsers, nextCfg.GitHub.PRReplyUsers) {
+		changed = append(changed, fmt.Sprintf("github.pr_reply_users: %s -> %s", loginList(prevCfg.GitHub.PRReplyUsers), loginList(nextCfg.GitHub.PRReplyUsers)))
 	}
 	if repoDiff := diffRepositories(prevCfg.GitHub.Repositories, nextCfg.GitHub.Repositories); repoDiff != "" {
 		changed = append(changed, repoDiff)
@@ -706,4 +710,12 @@ func sortedUnionKeys[V any](a, b map[string]V) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// loginList shows a list of logins in a reload summary.
+func loginList(logins []string) string {
+	if len(logins) == 0 {
+		return "(none)"
+	}
+	return strings.Join(logins, ", ")
 }
