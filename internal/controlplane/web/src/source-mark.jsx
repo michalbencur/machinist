@@ -13,6 +13,7 @@ const icons = {
   linear: SquareKanban,
   jira: Ticket,
   github: CircleDot,
+  gitea: CircleDot,
   slack: MessageSquare,
 };
 

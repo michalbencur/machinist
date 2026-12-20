@@ -678,6 +678,9 @@ func TestSetupSignsInToGitea(t *testing.T) {
 	if signedIn := check(setup, "Gitea"); !signedIn.OK || signedIn.Detail != "Connected to "+site.URL+" as machinist-bot." || check(setup, "GitHub").Name != "" || check(setup, "GitHub Issues").Name != "" {
 		t.Fatalf("setup = %+v", setup.Checks)
 	}
+	if issues := check(setup, "Gitea Issues"); issues.OK || !strings.Contains(issues.Fix, "labeled Gitea issues") {
+		t.Fatalf("Gitea Issues check = %+v", issues)
+	}
 	if rc := check(setup, "Runner"); !strings.Contains(rc.Fix, "machinist runner check --forge gitea --forge-url "+site.URL+" --repo <owner/name>") {
 		t.Fatalf("runner check = %+v", rc)
 	}

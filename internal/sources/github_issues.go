@@ -387,13 +387,19 @@ func (g *GitHubIssues) Comment(ctx context.Context, issue, body string) error {
 	if err != nil {
 		return err
 	}
-	text := body
-	if !strings.Contains(text, githubCommentMarker) {
-		text = strings.TrimRight(text, "\n") + "\n\n" + githubCommentMarker
-	}
+	text := markComment(body)
 	endpoint := fmt.Sprintf("%s/repos/%s/issues/%d/comments", g.endpoint(), repo, number)
 	_, err = g.doJSON(ctx, repo, http.MethodPost, endpoint, map[string]string{"body": text}, nil)
 	return err
+}
+
+// markComment ends body with the marker that tells Machinist's own comments
+// from people's replies.
+func markComment(body string) string {
+	if strings.Contains(body, githubCommentMarker) {
+		return body
+	}
+	return strings.TrimRight(body, "\n") + "\n\n" + githubCommentMarker
 }
 
 // Return removes the optional in-progress label and comments on the issue when
@@ -424,7 +430,12 @@ func (g *GitHubIssues) Fail(ctx context.Context, issue, reason string) error {
 			return err
 		}
 	}
-	return g.Comment(ctx, issue, "Machinist's job failed: "+reason+"\n\nReply here to tell it what to change, and it will run again.")
+	return g.Comment(ctx, issue, issueFailComment(reason))
+}
+
+// issueFailComment tells an issue why its job failed and how to run it again.
+func issueFailComment(reason string) string {
+	return "Machinist's job failed: " + reason + "\n\nReply here to tell it what to change, and it will run again."
 }
 
 // Finish removes the trigger label (and optional in-progress label), closes

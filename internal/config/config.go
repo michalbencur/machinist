@@ -306,9 +306,9 @@ func validGitHubRepo(repo string) bool {
 	return ok && name != "." && name != ".."
 }
 
-// GitHubIssues starts jobs from open GitHub issues carrying a trigger label,
-// by polling the GitHub REST API on an interval. It is off until allowed_users
-// is configured.
+// GitHubIssues starts jobs from open issues carrying a trigger label, by
+// polling the forge's REST API on an interval: GitHub's, or Gitea's when the
+// forge is Gitea. It is off until allowed_users is configured.
 type GitHubIssues struct {
 	// Label is the GitHub label whose application queues a job. Defaults to "machinist".
 	Label string `yaml:"label"`
@@ -524,9 +524,6 @@ func checkForgeSections(machinistConfig Config) error {
 	if machinistConfig.GitHub.App != nil {
 		return fmt.Errorf("github.app: a GitHub App cannot sign in to %s; remove it and set %s to the bot user's %s token", site.Name(), GitHubTokenEnv, site.Name())
 	}
-	if machinistConfig.GitHubIssues.Enabled() {
-		return fmt.Errorf("github_issues: Machinist cannot read %s issues yet; remove the github_issues section", site.Name())
-	}
 	return nil
 }
 
@@ -728,12 +725,12 @@ func applyGitHubIssuesDefaults(ghIssues GitHubIssues, github GitHub, getenv func
 			continue
 		}
 		if strings.ContainsAny(user, " \t\r\n/") {
-			return GitHubIssues{}, fmt.Errorf("github_issues: invalid GitHub login %q in allowed_users", user)
+			return GitHubIssues{}, fmt.Errorf("github_issues: invalid login %q in allowed_users", user)
 		}
 		allowed = append(allowed, user)
 	}
 	if len(allowed) == 0 {
-		return GitHubIssues{}, errors.New("github_issues: list the GitHub logins allowed to label issues in allowed_users")
+		return GitHubIssues{}, errors.New("github_issues: list the logins allowed to label issues in allowed_users")
 	}
 	ghIssues.AllowedUsers = allowed
 

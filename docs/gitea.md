@@ -20,12 +20,12 @@ PR Steward updates a branch that has fallen behind, when the base branch's prote
 outdated branches. It also queues a fix run when the pull request conflicts or a check failed.
 Links in the web app, MCP and notifications point at the Gitea server.
 
+Gitea issues can start jobs too: see [Start jobs from Gitea issues](#start-jobs-from-gitea-issues).
+
 What does not work on Gitea:
 
 - **GitHub Apps.** Gitea has none, so runs use the bot user's token. Machinist refuses to start
   with `github.app` set.
-- **GitHub Issues.** Machinist cannot start jobs from Gitea issues yet, and refuses to start
-  with `github_issues` set. Linear works.
 - **Signing in with GitHub** still signs people in to Machinist, but has nothing to do with
   Gitea. Token sign-in works the same.
 
@@ -62,6 +62,33 @@ What does not work on Gitea:
 Runners must be this version or later. The control plane gives no work to an older runner,
 because it would clone from github.com and send the token there. Such a runner logs that it
 needs an update.
+
+## Start jobs from Gitea issues
+
+The `github_issues` section watches Gitea's issues when the forge is Gitea. It works as
+[GitHub Issues](github-issues.md) does:
+
+- Someone in `allowed_users` adds the trigger label, `machinist` by default, to an open
+  issue in a watched repository. Machinist starts a job and comments that it is on it. Adding
+  the label while opening the issue works too.
+- Machinist comments the pull request's link on the issue, and closes the issue once the pull
+  request merges.
+- A comment from someone in `allowed_users`, left after the job started, runs the job again
+  on the same branch, with the comment added to its log.
+
+```yaml
+github_issues:
+  allowed_users: [your-gitea-login]
+  # in_progress_label: in-progress
+```
+
+The label must exist in each watched repository. Gitea lets only users with write access add
+a label, and Machinist reads who added it from the issue's timeline. A label added by anyone
+else, or removed again, starts nothing, and the control plane logs why. Anyone who can read a
+repository can comment on its issues, so only comments from `allowed_users` run a job.
+
+The bot's token needs the `issue` read and write scope. Settings → Gitea shows the section,
+and Settings → Overview shows **Gitea Issues**.
 
 ## Checks
 

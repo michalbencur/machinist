@@ -413,8 +413,9 @@ func linearPoller(ctx context.Context, machinistConfig config.Config, loaded *fa
 }
 
 // githubIssuesPoller validates the github_issues section against the factory
-// and github.repositories, and builds a sources.Poller backed by either the
-// GitHub App installation token or GH_TOKEN.
+// and github.repositories, and builds a sources.Poller over the forge's
+// issues: GitHub's, signed in with the GitHub App installation token or
+// GH_TOKEN, or Gitea's, signed in with the bot user's GH_TOKEN.
 func githubIssuesPoller(machinistConfig config.Config, loaded *factory.Factory, app *githubapp.App, intake *sources.Intake, store *tickets.Store, log io.Writer) (*sources.Poller, error) {
 	ghIssues := machinistConfig.GitHubIssues
 	if !ghIssues.Enabled() {
@@ -461,15 +462,31 @@ func githubIssuesPoller(machinistConfig config.Config, loaded *factory.Factory, 
 			watched = append(watched, canonical)
 		}
 	}
-	tracker := &sources.GitHubIssues{
-		Token:           token,
-		Repositories:    watched,
-		Label:           ghIssues.EffectiveLabel(),
-		InProgressLabel: ghIssues.InProgressLabel,
-	}
-	if app != nil {
-		tracker.TokenFor = app.CachedToken
-		tracker.Token = ""
+	var tracker sources.Tracker
+	if site := machinistConfig.Site(); site.IsGitHub() {
+		issues := &sources.GitHubIssues{
+			Token:           token,
+			Repositories:    watched,
+			Label:           ghIssues.EffectiveLabel(),
+			InProgressLabel: ghIssues.InProgressLabel,
+		}
+		if app != nil {
+			issues.TokenFor = app.CachedToken
+			issues.Token = ""
+		}
+		tracker = issues
+	} else {
+		// Config refuses github.app on Gitea, so the token is the bot user's.
+		api, err := gitea.New(site, token, nil)
+		if err != nil {
+			return nil, fmt.Errorf("github_issues: %w", err)
+		}
+		tracker = &sources.GiteaIssues{
+			API:             api,
+			Repositories:    watched,
+			Label:           ghIssues.EffectiveLabel(),
+			InProgressLabel: ghIssues.InProgressLabel,
+		}
 	}
 	return &sources.Poller{
 		Tracker: tracker,

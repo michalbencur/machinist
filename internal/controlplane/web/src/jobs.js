@@ -186,6 +186,7 @@ export const sourceLabels = {
   linear: "Linear",
   jira: "Jira",
   github: "GitHub",
+  gitea: "Gitea",
   slack: "Slack",
 };
 

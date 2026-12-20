@@ -9,6 +9,9 @@ runs the same job again on the same branch.
 Machinist polls GitHub's REST API on an interval (every 60 seconds by default). Nothing calls
 Machinist from outside, so the control plane needs no webhooks and no public address.
 
+On a [Gitea](gitea.md) install, the same section watches Gitea's issues. See
+[Start jobs from Gitea issues](gitea.md#start-jobs-from-gitea-issues).
+
 ## Set it up
 
 This takes a few minutes. You need either a [GitHub App](github-app.md) installed on the
