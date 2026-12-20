@@ -59,7 +59,10 @@ the design.
 - **Who added a label.** `GET /repos/{r}/issues/{n}/timeline` has a `label` event for each
   change, with `user`, `label.name` and `body` `"1"` for added or `""` for removed. Several
   events can share one second, so the order is the list's order, not `created_at`.
-  Re-adding a label the issue already has records nothing.
+  Re-adding a label the issue already has records nothing. The timeline's `X-Total-Count`
+  is the size of the page, not of the timeline, so it is read until a page comes back
+  empty. Trusting the header stopped after 50 events, and named whoever added the label
+  before a later removal.
 - **Only writers can label.** A user without write access gets HTTP 403 when labelling, so a
   label event's author always had write access when they added it.
 - **No permission check for a bot.** `GET /repos/{r}/collaborators/{u}/permission` answers
@@ -69,7 +72,8 @@ the design.
 - **Comments.** `GET /repos/{r}/issues/comments?since=` lists the conversation comments of
   every issue and pull request in the repository. An issue's comment has `issue_url` and an
   empty `pull_request_url`, and a pull request's comment has it the other way round.
-  `since` is inclusive and whole seconds. An HTML comment in a body, such as
+  `since` is inclusive and whole seconds, and `since` and `before` match a comment's last
+  edit, not its creation. An HTML comment in a body, such as
   `<!-- machinist -->`, comes back unchanged.
 - **Reviews are separate.** That list leaves out review bodies and inline comments. They come
   from `GET /repos/{r}/pulls/{n}/reviews` (`state` is `APPROVED`, `REQUEST_CHANGES` or
@@ -196,6 +200,10 @@ Each slice is one PR that passes `just check`.
     over the same calls the live test made.
   - An issue updated exactly at the cursor is dropped, as GitHub Issues drops it. Gitea's
     `since` counts its own second, so otherwise an ignored issue was listed on every poll.
+  - Known limit: when more than 1000 comments arrive in one poll, the poller narrows the
+    window. A reply created in a narrowed window but edited after it is then missed, because
+    Gitea's window matches the edit. Filtering on the edit time instead would log an edited,
+    ignored comment on every poll.
 - [ ] **2. Pull request feedback from the forge.**
   - `forge.Feedback` on GitHub, Gitea and `forgetest`, with contract tests.
   - The marker on every pull request comment Machinist posts.

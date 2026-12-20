@@ -149,26 +149,24 @@ func (g *GiteaIssues) Replies(ctx context.Context, since, until time.Time) ([]Re
 		if err != nil {
 			return nil, giteaError(err)
 		}
-		// Each issue is read once, to keep only replies on issues that are
-		// still open and still given to Machinist.
+		if len(comments) == 0 {
+			continue
+		}
+		// Only replies on issues still open and still given to Machinist
+		// count. One listing finds them all, however many issues people
+		// commented on.
+		issues, err := g.API.LabeledIssues(ctx, repo, label, time.Time{})
+		if err != nil {
+			return nil, giteaError(err)
+		}
 		assigned := map[int]bool{}
+		for _, issue := range issues {
+			if hasLabel(issue.Labels, label) {
+				assigned[issue.Number] = true
+			}
+		}
 		for _, comment := range comments {
-			if strings.TrimSpace(comment.Body) == "" || strings.Contains(comment.Body, githubCommentMarker) {
-				continue
-			}
-			open, seen := assigned[comment.Issue]
-			if !seen {
-				issue, err := g.API.IssueByNumber(ctx, repo, comment.Issue)
-				switch {
-				case forge.IsNotFound(err):
-				case err != nil:
-					return nil, giteaError(err)
-				default:
-					open = issue.Open && hasLabel(issue.Labels, label)
-				}
-				assigned[comment.Issue] = open
-			}
-			if !open {
+			if strings.TrimSpace(comment.Body) == "" || strings.Contains(comment.Body, githubCommentMarker) || !assigned[comment.Issue] {
 				continue
 			}
 			ref := formatGitHubIssue(repo, comment.Issue)

@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -96,7 +97,13 @@ func TestLabeledIssuesRefusesToReadPartOfALongList(t *testing.T) {
 func TestLabelAdderReadsTheLastLabelEvent(t *testing.T) {
 	timeline := ""
 	client, _ := trackerServer(t, map[string]func(http.ResponseWriter, *http.Request){
-		"GET /api/v1/repos/owner/repo/issues/1/timeline": func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, timeline) },
+		"GET /api/v1/repos/owner/repo/issues/1/timeline": func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Query().Get("page") != "1" {
+				_, _ = io.WriteString(w, "[]")
+				return
+			}
+			_, _ = io.WriteString(w, timeline)
+		},
 	})
 	for _, test := range []struct {
 		name, timeline, want string
@@ -122,6 +129,40 @@ func TestLabelAdderReadsTheLastLabelEvent(t *testing.T) {
 	}
 }
 
+// Gitea 28.5 sets a timeline's X-Total-Count to the size of each page, so
+// a long timeline must be read past the first page whatever the header says.
+func TestLabelAdderReadsPastThePageCount(t *testing.T) {
+	event := func(login, body string) string {
+		return `{"type":"label","body":"` + body + `","user":{"login":"` + login + `"},"label":{"name":"machinist"},"created_at":"2026-12-20T05:42:56Z"}`
+	}
+	comment := `{"type":"comment","body":"x","user":{"login":"owner"},"created_at":"2026-12-20T05:42:56Z"}`
+	pages := map[string][]string{
+		"1": append([]string{event("owner", "1")}, slices.Repeat([]string{comment}, pageSize-1)...),
+		"2": {event("owner", ""), event("mallory", "1")},
+	}
+	endless := false
+	client, _ := trackerServer(t, map[string]func(http.ResponseWriter, *http.Request){
+		"GET /api/v1/repos/owner/repo/issues/1/timeline": func(w http.ResponseWriter, r *http.Request) {
+			items := pages[r.URL.Query().Get("page")]
+			if endless {
+				items = pages["1"]
+			}
+			w.Header().Set("X-Total-Count", strconv.Itoa(len(items)))
+			_, _ = io.WriteString(w, "["+strings.Join(items, ",")+"]")
+		},
+	})
+	adder, _, err := client.LabelAdder(t.Context(), "owner/repo", 1, "machinist")
+	if err != nil || adder != "mallory" {
+		t.Fatalf("adder = %q, %v; want mallory, who re-added the label on page 2", adder, err)
+	}
+	// A timeline longer than the client reads names nobody.
+	endless = true
+	adder, _, err = client.LabelAdder(t.Context(), "owner/repo", 1, "machinist")
+	if err != nil || adder != "" {
+		t.Fatalf("endless timeline: adder = %q, %v; want none", adder, err)
+	}
+}
+
 func TestIssueCommentsKeepsIssueCommentsInTheWindow(t *testing.T) {
 	client, requests := trackerServer(t, map[string]func(http.ResponseWriter, *http.Request){
 		"GET /api/v1/repos/owner/repo/issues/comments": answerJSON(`[
@@ -138,6 +179,8 @@ func TestIssueCommentsKeepsIssueCommentsInTheWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The client keeps Machinist's own marked comment (5); the tracker drops
+	// it.
 	if len(comments) != 2 || comments[0].ID != 4 || comments[1].ID != 5 {
 		t.Fatalf("comments = %+v, want 4 and 5", comments)
 	}

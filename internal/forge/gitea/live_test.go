@@ -2,6 +2,7 @@ package gitea
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"os"
 	"slices"
@@ -99,6 +100,13 @@ func TestTrackerOnARealGitea(t *testing.T) {
 		t.Fatalf("comments = %+v, want the reply on #%d", comments, created.Number)
 	}
 
+	// Push the removal past the timeline's first page, whose X-Total-Count
+	// counts only that page.
+	for i := range pageSize + 5 {
+		if err := client.PostComment(ctx, repository, created.Number, fmt.Sprintf("filler %d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := client.RemoveLabel(ctx, repository, created.Number, label); err != nil {
 		t.Fatal(err)
 	}

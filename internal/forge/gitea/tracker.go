@@ -68,7 +68,7 @@ func (answer issueAnswer) tracked() TrackedIssue {
 }
 
 // LabeledIssues lists the open issues carrying label that were updated
-// after since, oldest first. Gitea's since counts its own second, so issues
+// after since, or all of them when since is zero, oldest first. Gitea's since counts its own second, so issues
 // updated exactly at since are dropped here, as GitHub Issues drops them. It
 // fails with ErrIncomplete rather than return part of the list.
 func (f *Forge) LabeledIssues(ctx context.Context, repository, label string, since time.Time) ([]TrackedIssue, error) {
@@ -80,7 +80,9 @@ func (f *Forge) LabeledIssues(ctx context.Context, repository, label string, sin
 		"state":  {"open"},
 		"type":   {"issues"},
 		"labels": {label},
-		"since":  {since.UTC().Format(time.RFC3339)},
+	}
+	if !since.IsZero() {
+		query.Set("since", since.UTC().Format(time.RFC3339))
 	}
 	found, err := listWhole[issueAnswer](ctx, f, "list issues", path, query)
 	if err != nil {
@@ -124,7 +126,9 @@ func (f *Forge) LabelAdder(ctx context.Context, repository string, number int, l
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	events, err := listWhole[struct {
+	// The timeline's X-Total-Count is the size of the page, not of the
+	// timeline (Gitea 28.5), so it is read until a page comes back empty.
+	events, err := listWholeUntilEmpty[struct {
 		Type      string    `json:"type"`
 		Body      string    `json:"body"`
 		CreatedAt time.Time `json:"created_at"`
@@ -165,14 +169,18 @@ func (f *Forge) LabelAdder(ctx context.Context, repository string, number int, l
 // IssueComments lists the comments people left on issues, not pull requests,
 // created after since and, unless until is zero, no later than until, oldest
 // first. It fails with ErrIncomplete rather than return part of them.
+//
+// Gitea's since and before match a comment's last edit, so a comment created
+// inside a window but edited after it is left out of that window, and of
+// later ones by its creation time. Only a caller that narrows the window,
+// because a span held too many comments, can miss one that way.
 func (f *Forge) IssueComments(ctx context.Context, repository string, since, until time.Time) ([]IssueComment, error) {
 	path, err := repositoryPath(repository, "issues", "comments")
 	if err != nil {
 		return nil, err
 	}
-	// Gitea's since and before match a comment's last edit, and since counts
-	// its own second, so the window is widened here and the creation time
-	// decides below.
+	// since counts its own second and before does not, so the window is
+	// widened here, and the creation time decides below.
 	query := url.Values{"since": {since.UTC().Truncate(time.Second).Format(time.RFC3339)}}
 	if !until.IsZero() {
 		query.Set("before", until.UTC().Truncate(time.Second).Add(time.Second).Format(time.RFC3339))

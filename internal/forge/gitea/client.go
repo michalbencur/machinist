@@ -242,8 +242,20 @@ var ErrIncomplete = errors.New("gitea: the listing is too long to read whole")
 // listWhole is list, but fails with ErrIncomplete instead of returning part
 // of a listing longer than maxPages.
 func listWhole[T any](ctx context.Context, f *Forge, operation, path string, query url.Values) ([]T, error) {
+	return collectWhole[T](ctx, f, operation, path, query, lastPage)
+}
+
+// listWholeUntilEmpty is listWhole for a listing whose X-Total-Count counts
+// only the page it is on, as an issue's timeline does, and whose pages can
+// come back short when Gitea hides items from the caller. It reads until a
+// page is empty.
+func listWholeUntilEmpty[T any](ctx context.Context, f *Forge, operation, path string, query url.Values) ([]T, error) {
+	return collectWhole[T](ctx, f, operation, path, query, func(_ http.Header, _, got int) bool { return got == 0 })
+}
+
+func collectWhole[T any](ctx context.Context, f *Forge, operation, path string, query url.Values, last func(http.Header, int, int) bool) ([]T, error) {
 	var all []T
-	ended, err := walk(ctx, f, operation, path, query, func(item T) bool {
+	ended, err := walkPages(ctx, f, operation, path, query, last, func(item T) bool {
 		all = append(all, item)
 		return true
 	})
@@ -266,6 +278,11 @@ func each[T any](ctx context.Context, f *Forge, operation, path string, query ur
 // walk is each, and says whether it reached the end: the listing's last
 // page, or an item keep refused.
 func walk[T any](ctx context.Context, f *Forge, operation, path string, query url.Values, keep func(T) bool) (bool, error) {
+	return walkPages(ctx, f, operation, path, query, lastPage, keep)
+}
+
+// walkPages is walk, with last deciding which page ends the listing.
+func walkPages[T any](ctx context.Context, f *Forge, operation, path string, query url.Values, last func(http.Header, int, int) bool, keep func(T) bool) (bool, error) {
 	seen := 0
 	for page := 1; page <= maxPages; page++ {
 		var items []T
@@ -279,7 +296,7 @@ func walk[T any](ctx context.Context, f *Forge, operation, path string, query ur
 			}
 		}
 		seen += len(items)
-		if lastPage(header, seen, len(items)) {
+		if last(header, seen, len(items)) {
 			return true, nil
 		}
 	}
