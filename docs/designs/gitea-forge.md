@@ -173,7 +173,8 @@ Each slice is one PR that passes `just check`.
     pushed, opened the pull request, then posted the gate comment and label. Once a commit
     status passed, the control plane merged it and deleted the branch, and the job ended
     `done`.
-- [ ] **6. Later, optional:** a Gitea Issues source, Gitea OAuth sign-in (`oauth_transactions.provider`), and mixed forges.
+- [ ] **6. Later, optional:** Gitea OAuth sign-in (`oauth_transactions.provider`) and mixed forges.
+  The Gitea Issues source moved to [Gitea Issues, and replies on pull requests](issue-and-pr-replies.md).
 
 ## Verification
 
