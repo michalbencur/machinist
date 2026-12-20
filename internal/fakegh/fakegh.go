@@ -41,7 +41,7 @@ case "$1 $2" in
   esac
   if [ -z "$number" ]; then echo "no pull requests found for branch \"$3\"" >&2; exit 1; fi
   case "$*" in
-  *"--json comments") echo '{"comments":[]}';;
+  *"--json comments") show "$dir/pr-comments-$number" '{"comments":[]}';;
   *"--json labels")
     printf '{"labels":['
     sep=
@@ -155,9 +155,15 @@ case "$method $endpoint" in
 "GET repos/"*"/pulls/"*"/commits"*)
   number=$(printf %%s "$endpoint" | sed -n 's/.*pulls\/\([0-9]*\)\/commits.*/\1/p')
   show "$dir/commits-$number" '[[]]';;
+"GET repos/"*"/pulls/"*"/comments"*)
+  number=$(printf %%s "$endpoint" | sed -n 's/.*pulls\/\([0-9]*\)\/comments.*/\1/p')
+  show "$dir/review-comments-$number" '[[]]';;
 "GET repos/"*"/pulls/"*"/reviews"*)
   number=$(printf %%s "$endpoint" | sed -n 's/.*pulls\/\([0-9]*\)\/reviews.*/\1/p')
   show "$dir/reviews-$number" '[[]]';;
+"GET repos/"*"/issues/"*"/comments"*)
+  number=$(printf %%s "$endpoint" | sed -n 's/.*issues\/\([0-9]*\)\/comments.*/\1/p')
+  show "$dir/issue-comments-$number" '[[]]';;
 "GET repos/"*"/branches/"*) show "$dir/branch" '{"protected":true}';;
 "GET repos/"*"/commits/"*)
   sha=${endpoint##*/}
@@ -312,6 +318,27 @@ func (g *GitHub) SetMergeSHA(number int, sha string) {
 func (g *GitHub) SetReviews(number int, reviews ...map[string]any) {
 	g.t.Helper()
 	g.write("reviews-"+strconv.Itoa(number), [][]map[string]any{reviews})
+}
+
+// SetPRComments sets a PR's conversation comments, as gh pr view --json
+// comments gives them.
+func (g *GitHub) SetPRComments(number int, comments ...map[string]any) {
+	g.t.Helper()
+	g.write("pr-comments-"+strconv.Itoa(number), map[string]any{"comments": comments})
+}
+
+// SetIssueComments sets an issue's or a PR's conversation comments, as
+// GitHub's REST API lists them.
+func (g *GitHub) SetIssueComments(number int, comments ...map[string]any) {
+	g.t.Helper()
+	g.write("issue-comments-"+strconv.Itoa(number), [][]map[string]any{comments})
+}
+
+// SetReviewComments sets the comments on lines of a PR's diff, as GitHub's
+// REST API lists them.
+func (g *GitHub) SetReviewComments(number int, comments ...map[string]any) {
+	g.t.Helper()
+	g.write("review-comments-"+strconv.Itoa(number), [][]map[string]any{comments})
 }
 
 // SetAccess sets the default branch's protection and the login's rights.

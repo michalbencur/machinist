@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/owainlewis/machinist/internal/factory"
+	"github.com/owainlewis/machinist/internal/forge"
 	"github.com/owainlewis/machinist/internal/tickets"
 )
 
@@ -1153,9 +1154,9 @@ func TestGitHubIssuesPipelineLabelValidationErrorsAndDedup(t *testing.T) {
 		num   int
 		wants []string
 	}{
-		{201, []string{`pipeline "nonexistent" does not exist`, githubCommentMarker}},
-		{202, []string{`pipeline "deploy"`, `required inputs (environment)`, githubCommentMarker}},
-		{203, []string{`multiple conflicting pipeline labels`, `"cross-model-review"`, `"spec-and-build"`, githubCommentMarker}},
+		{201, []string{`pipeline "nonexistent" does not exist`, forge.Marker}},
+		{202, []string{`pipeline "deploy"`, `required inputs (environment)`, forge.Marker}},
+		{203, []string{`multiple conflicting pipeline labels`, `"cross-model-review"`, `"spec-and-build"`, forge.Marker}},
 	}
 	for _, tc := range checks {
 		comments := p.fake.issueComments("owner/repo", tc.num)

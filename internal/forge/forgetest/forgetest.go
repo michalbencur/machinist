@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/owainlewis/machinist/internal/forge"
 )
@@ -21,13 +22,20 @@ type PR struct {
 	SHA      string
 	Comments []forge.Comment
 	Labels   []string
+	// Feedback is what was said, as a forge's Feedback reads it before
+	// leaving out marked and empty comments and those before since.
+	// PostComment adds to it, and a test adds reviews.
+	Feedback []forge.Feedback
 }
 
 // Forge is an in-memory forge for one repository. Fail makes the named
-// operation fail with that error.
+// operation fail with that error. Login is who PostComment posts as, and
+// Now is when.
 type Forge struct {
 	mu        sync.Mutex
 	Site      forge.Site
+	Login     string
+	Now       func() time.Time
 	PRs       []*PR
 	RepoLabel map[string]forge.Label
 	Fail      map[string]error
@@ -38,7 +46,7 @@ var _ forge.Forge = (*Forge)(nil)
 
 // New returns an empty fake forge on github.com.
 func New() *Forge {
-	return &Forge{Site: forge.GitHub(), RepoLabel: map[string]forge.Label{}, Fail: map[string]error{}}
+	return &Forge{Site: forge.GitHub(), Login: "machinist-bot", Now: time.Now, RepoLabel: map[string]forge.Label{}, Fail: map[string]error{}}
 }
 
 // AddPR adds a pull request and returns it.
@@ -170,6 +178,7 @@ func (f *Forge) PostComment(_ context.Context, _ string, number int, body string
 		return err
 	}
 	pr.Comments = append(pr.Comments, forge.Comment{Body: body})
+	pr.Feedback = append(pr.Feedback, forge.Feedback{ID: fmt.Sprintf("comment-%d", len(pr.Feedback)+1), Kind: forge.FeedbackComment, Login: f.Login, Body: body, At: f.Now()})
 	return nil
 }
 
@@ -265,4 +274,24 @@ func (f *Forge) EditPR(_ context.Context, _ string, number int, title, body stri
 	}
 	pr.Title, pr.Body = title, body
 	return nil
+}
+
+func (f *Forge) Feedback(_ context.Context, _ string, number int, since time.Time) ([]forge.Feedback, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.call("Feedback"); err != nil {
+		return nil, err
+	}
+	pr, err := f.find(number)
+	if err != nil {
+		return nil, err
+	}
+	since = since.Truncate(time.Second)
+	var feedback []forge.Feedback
+	for _, item := range pr.Feedback {
+		if forge.Said(item.Body) && !item.At.Before(since) {
+			feedback = append(feedback, item)
+		}
+	}
+	return forge.SortFeedback(feedback), nil
 }

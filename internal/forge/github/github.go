@@ -4,6 +4,8 @@ package github
 
 import (
 	"context"
+	"strconv"
+	"time"
 
 	"github.com/owainlewis/machinist/internal/forge"
 	"github.com/owainlewis/machinist/internal/ghclient"
@@ -168,4 +170,73 @@ func (f Forge) OpenPR(ctx context.Context, repository string, pr forge.NewPR) (i
 
 func (f Forge) EditPR(ctx context.Context, repository string, number int, title, body string) error {
 	return f.client.EditPR(ctx, repository, number, title, body)
+}
+
+// Feedback reads a pull request's comments, reviews and inline comments
+// from the REST API, which names an app as name[bot] so that it cannot pass
+// for a person of the same name. Only gh pr view says which conversation
+// comments someone hid, so it supplies that, matched by node ID. REST does
+// not say which inline comments are hidden, so those count. A reply in an
+// inline thread is a review of its own on GitHub. An inline comment whose
+// review is not listed, because it is still pending, is left out. A deleted
+// account's feedback comes from GitHub's "ghost" account.
+func (f Forge) Feedback(ctx context.Context, repository string, number int, since time.Time) ([]forge.Feedback, error) {
+	shown, err := f.client.Comments(ctx, repository, number)
+	if err != nil {
+		return nil, err
+	}
+	hidden := map[string]bool{}
+	for _, comment := range shown {
+		if comment.IsMinimized {
+			hidden[comment.ID] = true
+		}
+	}
+	comments, err := f.client.IssueComments(ctx, repository, number)
+	if err != nil {
+		return nil, err
+	}
+	reviews, err := f.client.ReviewDetails(ctx, repository, number)
+	if err != nil {
+		return nil, err
+	}
+	inline, err := f.client.ReviewComments(ctx, repository, number)
+	if err != nil {
+		return nil, err
+	}
+	since = since.Truncate(time.Second)
+	var feedback []forge.Feedback
+	keep := func(item forge.Feedback) {
+		if item.Login != "" && forge.Said(item.Body) && !item.At.Before(since) {
+			feedback = append(feedback, item)
+		}
+	}
+	for _, comment := range comments {
+		if hidden[comment.NodeID] {
+			continue
+		}
+		keep(forge.Feedback{ID: "comment-" + strconv.FormatInt(comment.ID, 10), Kind: forge.FeedbackComment, Login: comment.Login, Body: comment.Body, At: comment.CreatedAt})
+	}
+	submitted := map[int64]time.Time{}
+	for _, review := range reviews {
+		if review.State != "CHANGES_REQUESTED" && review.State != "COMMENTED" {
+			continue
+		}
+		submitted[review.ID] = review.SubmittedAt
+		keep(forge.Feedback{ID: "review-" + strconv.FormatInt(review.ID, 10), Kind: forge.FeedbackReview, Login: review.Login, Body: review.Body, At: review.SubmittedAt})
+	}
+	for _, comment := range inline {
+		at, ok := submitted[comment.Review]
+		if !ok {
+			continue
+		}
+		if comment.CreatedAt.After(at) {
+			at = comment.CreatedAt
+		}
+		line := comment.Line
+		if line == 0 {
+			line = comment.OriginalLine
+		}
+		keep(forge.Feedback{ID: "inline-" + strconv.FormatInt(comment.ID, 10), Kind: forge.FeedbackInline, Login: comment.Login, Body: comment.Body, Path: comment.Path, Line: line, At: at})
+	}
+	return forge.SortFeedback(feedback), nil
 }

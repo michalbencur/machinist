@@ -106,6 +106,11 @@ func TestMergeWithHighRiskGateCommentsAndBlocksAutoMerge(t *testing.T) {
 	if body := gh.pr.Comments[0].Body; strings.Count(body, "dropping legacy_tokens") != 1 || !strings.Contains(body, "- **Next step:** Left open for human review.") {
 		t.Fatalf("comment should not duplicate reason: %q", body)
 	}
+	// A reply on a pull request runs the job again, so Machinist's own
+	// verdict must never read as one.
+	if body := gh.pr.Comments[0].Body; !strings.HasSuffix(body, "\n\n"+forge.Marker) {
+		t.Fatalf("the gate comment does not end with the marker: %q", body)
+	}
 }
 
 func TestMergeFailsClosedOnMediumRiskOrMissingRequiredGate(t *testing.T) {
@@ -313,5 +318,15 @@ func TestControlFileReadsEnforceSizeAndTypeLimits(t *testing.T) {
 	}
 	if _, err := ReadGate(dir2); err == nil || !strings.Contains(err.Error(), "not a regular file") {
 		t.Fatalf("ReadGate directory err = %v", err)
+	}
+}
+
+func TestGateCommentWithoutAHeadIsNotPostedTwice(t *testing.T) {
+	gate := Gate{Decision: GateHumanReview, Risk: RiskHigh, Reason: "changes the schema"}
+	comment := FormatGateComment(gate, "", false, gateBlocker(gate))
+	// The verdict was posted with the marker, as Merge posts it.
+	posted := []forge.Comment{{Body: forge.Mark(comment)}}
+	if shouldCommentGate(posted, comment, "") {
+		t.Fatal("the same verdict, with no head to tell runs apart, would be posted again")
 	}
 }

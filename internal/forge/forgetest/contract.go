@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/owainlewis/machinist/internal/forge"
 )
@@ -43,6 +44,7 @@ func Contract(t *testing.T, repositories forge.Forge, repository, branch string)
 	if err != nil || len(comments) != 2 || comments[0] != (forge.Comment{Body: "first"}) || comments[1] != (forge.Comment{Body: "second"}) {
 		t.Fatalf("Comments = %+v, %v", comments, err)
 	}
+	checkCommentFeedback(t, repositories, repository, number)
 
 	gate := forge.Label{Name: "merge-gate:auto-merge", Color: "0e8a16", Description: "Approved"}
 	other := forge.Label{Name: "bug", Color: "d73a4a"}
@@ -85,4 +87,38 @@ func sorted(names []string) []string {
 	names = slices.Clone(names)
 	slices.Sort(names)
 	return names
+}
+
+// checkCommentFeedback checks that Feedback reads back the two comments the
+// contract posted, "first" and "second", but not Machinist's own marked
+// one, and counts since from its whole second, as forges keep whole
+// seconds.
+func checkCommentFeedback(t *testing.T, repositories forge.Forge, repository string, number int) {
+	t.Helper()
+	ctx := t.Context()
+	if err := repositories.PostComment(ctx, repository, number, forge.Mark("Machinist's verdict")); err != nil {
+		t.Fatalf("PostComment: %v", err)
+	}
+	feedback, err := repositories.Feedback(ctx, repository, number, time.Time{})
+	if err != nil || len(feedback) != 2 {
+		t.Fatalf("Feedback = %+v, %v; want the two comments", feedback, err)
+	}
+	for i, body := range []string{"first", "second"} {
+		item := feedback[i]
+		if item.Kind != forge.FeedbackComment || item.Body != body || item.Login == "" || item.ID == "" || item.At.IsZero() || item.Path != "" || item.Line != 0 {
+			t.Fatalf("Feedback[%d] = %+v; want the comment %q", i, item, body)
+		}
+	}
+	if feedback[0].ID == feedback[1].ID || feedback[1].At.Before(feedback[0].At) {
+		t.Fatalf("Feedback = %+v; want distinct IDs, oldest first", feedback)
+	}
+	last := feedback[1]
+	for _, since := range []time.Time{last.At, last.At.Truncate(time.Second).Add(999 * time.Millisecond)} {
+		if got, err := repositories.Feedback(ctx, repository, number, since); err != nil || len(got) == 0 || got[len(got)-1] != last {
+			t.Fatalf("Feedback since %s = %+v, %v; want the last comment, left at %s", since, got, err, last.At)
+		}
+	}
+	if after, err := repositories.Feedback(ctx, repository, number, last.At.Add(time.Second)); err != nil || len(after) != 0 {
+		t.Fatalf("Feedback after the last comment = %+v, %v; want none", after, err)
+	}
 }

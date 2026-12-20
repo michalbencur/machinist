@@ -228,7 +228,7 @@ func TestGiteaIssuesStartsJobsOnlyForAllowedLabellers(t *testing.T) {
 	if !slices.Contains(issue.Labels, "in-progress") {
 		t.Fatalf("labels = %v, want in-progress added", issue.Labels)
 	}
-	if comments := p.api.bodies(1); len(comments) != 1 || !strings.HasPrefix(comments[0], githubStartComment) || !strings.Contains(comments[0], githubCommentMarker) {
+	if comments := p.api.bodies(1); len(comments) != 1 || !strings.HasPrefix(comments[0], githubStartComment) || !strings.Contains(comments[0], forge.Marker) {
 		t.Fatalf("comments = %q", comments)
 	}
 

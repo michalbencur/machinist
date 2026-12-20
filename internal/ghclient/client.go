@@ -602,6 +602,163 @@ func (c *Client) Reviews(ctx context.Context, repository string, number int) ([]
 	return reviews, nil
 }
 
+// IssueComment is a comment on an issue's or a PR's conversation, as
+// GitHub's REST API lists it. An app's Login ends in [bot], where gh pr view
+// gives only the app's name. NodeID is the ID gh pr view gives.
+type IssueComment struct {
+	ID        int64
+	NodeID    string
+	Login     string
+	Body      string
+	CreatedAt time.Time
+}
+
+// IssueComments lists the comments on an issue's or a PR's conversation,
+// oldest first.
+func (c *Client) IssueComments(ctx context.Context, repository string, number int) ([]IssueComment, error) {
+	if err := validRepository(repository); err != nil {
+		return nil, err
+	}
+	output, err := c.run(ctx, repository, "list comments", nil, "api", "--method", "GET", "--paginate", "--slurp", fmt.Sprintf("repos/%s/issues/%d/comments?per_page=100", repository, number))
+	if err != nil {
+		return nil, err
+	}
+	var pages [][]struct {
+		ID     int64  `json:"id"`
+		NodeID string `json:"node_id"`
+		User   *struct {
+			Login string `json:"login"`
+		} `json:"user"`
+		Body      string    `json:"body"`
+		CreatedAt time.Time `json:"created_at"`
+	}
+	if err := decode("list comments", output, &pages); err != nil {
+		return nil, err
+	}
+	comments := []IssueComment{}
+	for _, page := range pages {
+		for _, comment := range page {
+			found := IssueComment{ID: comment.ID, NodeID: comment.NodeID, Body: comment.Body, CreatedAt: comment.CreatedAt}
+			if comment.User != nil {
+				found.Login = comment.User.Login
+			}
+			comments = append(comments, found)
+		}
+	}
+	return comments, nil
+}
+
+// ReviewDetail is one review of a PR with its text, as GitHub's REST API
+// lists it. State is APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED or
+// PENDING.
+type ReviewDetail struct {
+	ID          int64
+	Login       string
+	State       string
+	Body        string
+	SubmittedAt time.Time
+}
+
+// ReviewDetails lists a PR's submitted reviews with their text, in the order
+// GitHub gives. Pending reviews, which only their author can see, are left
+// out.
+func (c *Client) ReviewDetails(ctx context.Context, repository string, number int) ([]ReviewDetail, error) {
+	if err := validRepository(repository); err != nil {
+		return nil, err
+	}
+	output, err := c.run(ctx, repository, "list reviews", nil, "api", "--method", "GET", "--paginate", "--slurp", fmt.Sprintf("repos/%s/pulls/%d/reviews?per_page=100", repository, number))
+	if err != nil {
+		return nil, err
+	}
+	var pages [][]struct {
+		ID   int64 `json:"id"`
+		User *struct {
+			Login string `json:"login"`
+		} `json:"user"`
+		State       string     `json:"state"`
+		Body        string     `json:"body"`
+		SubmittedAt *time.Time `json:"submitted_at"`
+	}
+	if err := decode("list reviews", output, &pages); err != nil {
+		return nil, err
+	}
+	reviews := []ReviewDetail{}
+	for _, page := range pages {
+		for _, review := range page {
+			if review.State == "PENDING" || review.SubmittedAt == nil {
+				continue
+			}
+			found := ReviewDetail{ID: review.ID, State: review.State, Body: review.Body, SubmittedAt: *review.SubmittedAt}
+			if review.User != nil {
+				found.Login = review.User.Login
+			}
+			reviews = append(reviews, found)
+		}
+	}
+	return reviews, nil
+}
+
+// ReviewComment is a review's comment on a line of a PR's diff. Line is the
+// line on the diff's new side, or OriginalLine for a comment GitHub no longer
+// places.
+type ReviewComment struct {
+	ID           int64
+	Review       int64
+	Login        string
+	Body         string
+	Path         string
+	Line         int
+	OriginalLine int
+	CreatedAt    time.Time
+}
+
+// ReviewComments lists the comments on lines of a PR's diff, from every
+// submitted review.
+func (c *Client) ReviewComments(ctx context.Context, repository string, number int) ([]ReviewComment, error) {
+	if err := validRepository(repository); err != nil {
+		return nil, err
+	}
+	output, err := c.run(ctx, repository, "list review comments", nil, "api", "--method", "GET", "--paginate", "--slurp", fmt.Sprintf("repos/%s/pulls/%d/comments?per_page=100", repository, number))
+	if err != nil {
+		return nil, err
+	}
+	var pages [][]struct {
+		ID     int64  `json:"id"`
+		Review *int64 `json:"pull_request_review_id"`
+		User   *struct {
+			Login string `json:"login"`
+		} `json:"user"`
+		Body         string    `json:"body"`
+		Path         string    `json:"path"`
+		Line         *int      `json:"line"`
+		OriginalLine *int      `json:"original_line"`
+		CreatedAt    time.Time `json:"created_at"`
+	}
+	if err := decode("list review comments", output, &pages); err != nil {
+		return nil, err
+	}
+	comments := []ReviewComment{}
+	for _, page := range pages {
+		for _, comment := range page {
+			found := ReviewComment{ID: comment.ID, Body: comment.Body, Path: comment.Path, CreatedAt: comment.CreatedAt}
+			if comment.Review != nil {
+				found.Review = *comment.Review
+			}
+			if comment.User != nil {
+				found.Login = comment.User.Login
+			}
+			if comment.Line != nil {
+				found.Line = *comment.Line
+			}
+			if comment.OriginalLine != nil {
+				found.OriginalLine = *comment.OriginalLine
+			}
+			comments = append(comments, found)
+		}
+	}
+	return comments, nil
+}
+
 // TokenScopes returns the classic token scopes reported by GitHub. Fine-grained
 // tokens do not report scopes.
 func (c *Client) TokenScopes(ctx context.Context) ([]string, error) {
@@ -721,8 +878,9 @@ func (c *Client) Commit(ctx context.Context, repository, sha string) (Commit, er
 	return commit, nil
 }
 
-// Comment is one comment on a pull request.
+// Comment is one comment on a pull request. ID is its GraphQL node ID.
 type Comment struct {
+	ID          string `json:"id"`
 	Body        string `json:"body"`
 	IsMinimized bool   `json:"isMinimized"`
 }

@@ -83,7 +83,7 @@ func Merge(ctx context.Context, options MergeOptions) error {
 			fmt.Fprintf(options.Log, "Could not read the comments on pull request #%d: %s\n", pr.Number, forge.Answer(err))
 		}
 		if shouldCommentGate(comments, comment, pr.Head) {
-			if err := options.Forge.PostComment(ctx, options.Repository, pr.Number, comment); err != nil {
+			if err := options.Forge.PostComment(ctx, options.Repository, pr.Number, forge.Mark(comment)); err != nil {
 				fmt.Fprintf(options.Log, "Could not post merge gate comment on pull request #%d: %s\n", pr.Number, forge.Answer(err))
 			}
 		} else {

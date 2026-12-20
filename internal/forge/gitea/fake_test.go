@@ -35,7 +35,15 @@ type fakePull struct {
 	// ClosedSeq orders closed pull requests by when they closed.
 	ClosedSeq int
 	Labels    []int64
-	Comments  []string
+	Comments  []fakeComment
+}
+
+// fakeComment is a comment on a pull request's conversation.
+type fakeComment struct {
+	ID   int64
+	User string
+	Body string
+	At   time.Time
 }
 
 // fakeGitea is a Gitea server for one repository, owner/repo, that keeps
@@ -60,7 +68,14 @@ type fakeGitea struct {
 	// HideErrors hides why a request failed with HTTP 500, as Gitea does
 	// from users who are not site admins.
 	HideErrors bool
-	closed     int
+	// Reviews replaces the reviews every pull request lists, and
+	// ReviewComments, by review ID, their inline comments.
+	Reviews        []map[string]any
+	ReviewComments map[string][]map[string]any
+	// Now is when a posted comment is left.
+	Now       func() time.Time
+	commentID int64
+	closed    int
 	// Fail answers the request whose "METHOD path" has this prefix with this
 	// status.
 	Fail     map[string]int
@@ -226,6 +241,14 @@ func (g *fakeGitea) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		pull.MergeBase = g.BaseSHA
+	case r.Method == "GET" && segments[0] == "pulls" && len(segments) == 5 && segments[2] == "reviews" && segments[4] == "comments":
+		comments, ok := g.ReviewComments[segments[3]]
+		if !ok {
+			comments = []map[string]any{}
+		}
+		g.json(w, comments)
+	case r.Method == "GET" && segments[0] == "pulls" && segments[2] == "reviews" && g.Reviews != nil:
+		g.page(w, r, g.Reviews)
 	case r.Method == "GET" && segments[0] == "pulls" && segments[2] == "reviews":
 		g.page(w, r, []map[string]any{
 			{"user": map[string]string{"login": "alice"}, "state": "APPROVED", "submitted_at": "2026-12-01T11:00:00Z"},
@@ -243,14 +266,24 @@ func (g *fakeGitea) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case segments[0] == "issues" && segments[2] == "comments":
 		pull := g.pull(segments[1])
 		if r.Method == "POST" {
-			pull.Comments = append(pull.Comments, body["body"].(string))
+			g.commentID++
+			now := time.Now
+			if g.Now != nil {
+				now = g.Now
+			}
+			pull.Comments = append(pull.Comments, fakeComment{ID: g.commentID, User: "machinist-bot", Body: body["body"].(string), At: now().UTC().Truncate(time.Second)})
 			w.WriteHeader(http.StatusCreated)
-			g.json(w, map[string]any{"id": 1})
+			g.json(w, map[string]any{"id": g.commentID})
 			return
 		}
+		// Gitea's since is inclusive, in whole seconds.
+		since, _ := time.Parse(time.RFC3339, r.URL.Query().Get("since"))
 		comments := []map[string]any{}
 		for _, comment := range pull.Comments {
-			comments = append(comments, map[string]any{"body": comment})
+			if comment.At.Before(since) {
+				continue
+			}
+			comments = append(comments, map[string]any{"id": comment.ID, "user": map[string]string{"login": comment.User}, "body": comment.Body, "created_at": comment.At.Format(time.RFC3339)})
 		}
 		g.page(w, r, comments)
 	case segments[0] == "issues" && segments[2] == "labels":
