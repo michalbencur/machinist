@@ -1,6 +1,6 @@
 # Engineering Spec: Gitea Issues, and replies on pull requests
 
-* **Status:** Slices 1 and 2 done
+* **Status:** Done
 * **Date:** 2026-12-20
 * **Scope:** This fork only, like the [Gitea forge](gitea-forge.md). It builds on
   [job sources](issue-sources.md) and replaces slice 6's Gitea Issues source.
@@ -116,8 +116,8 @@ the design.
 
 ### Replies on pull requests
 
-- **Who.** `github.pr_reply_users` is a list of forge logins, compared without case. It is off
-  when empty, and it is its own setting rather than `github_issues.allowed_users`: a person
+- **Who.** `github.pr_reply_users` is a list of forge logins, compared without case. It may
+  not name `github.handle` or an app (`name[bot]`). It is off when empty, and it is its own setting rather than `github_issues.allowed_users`: a person
   may turn on one without the other, and a pull request is open to more commenters than a
   labeled issue. On Gitea it is the only check, because the bot cannot read permissions.
 - **What counts.** Everything below is from a listed login and after the job's watermark:
@@ -163,20 +163,28 @@ the design.
   and calls `Store.Reply`. That is the same entry point issue replies use, so the agent sees
   the feedback the same way, and the job's touches count a reply.
 - **Watermark.** Each job keeps a cursor (`Store.Cursor("pr-replies", jobID)`). It starts at
-  the time the feature first sees the job, so turning it on never replays old discussion.
-  Each reply's key is `pr-reply:<forge>:<id>`, so one comment runs the job once. A job that
-  is running keeps its cursor until it ends, so feedback left during a run goes into the
-  next one.
+  the later of the pull request's opening and when `pr_reply_users` was last turned on, so
+  turning it on never replays old discussion. While the list is empty, the cursors are
+  dropped, so turning it off and on again does not replay what was said meanwhile. A restart
+  with the list on keeps them, so feedback left while the control plane was down counts. Each
+  reply's key is `pr-reply:<forge>:<repo>#<number>:<id>`, so one comment runs the job once. A
+  job that is running keeps its cursor until it ends, so feedback left during a run goes into
+  the next one.
 - **Reading it into the prompt.** Each item becomes one comment in the job's log, with the
   reviewer's login and, for an inline comment, `path:line`. The next run's prompt already
   includes the log's replies.
 - **Limits.**
   - A job runs at most once per look, however many replies it has.
-  - Replies don't use up `github.steward_retries`, because a person asked for each run.
+  - A reply resets the job's `github.steward_retries`, as every rerun does, because a person
+    asked for the run.
   - A pull request a person has pushed to is still eligible, because the reviewer is asking
     Machinist to continue.
-  - Calls per look grow by one or two per open pull request held for review. A pull request
-    waiting on checks is skipped, because its job is still shipping.
+  - Feedback costs three or four forge calls a pull request (GitHub: comments, hidden
+    comments, reviews, inline comments; Gitea: comments, reviews, and one call per review
+    with inline comments). `FindPR` already reports when the pull request last changed, and
+    a comment or review moves that on both forges, so feedback is read only for a pull
+    request that changed since the job's cursor. A pull request waiting on checks is
+    skipped, because its job is still shipping.
 
 ## Security
 
@@ -237,7 +245,7 @@ Each slice is one PR that passes `just check`.
     review and inline comment, and a person's reply in the thread, with paths and lines.
   - The merge gate's duplicate check compares the marked verdict, so a verdict without a
     head commit is still posted once.
-- [ ] **3. Replies on pull requests resume the job.**
+- [x] **3. Replies on pull requests resume the job.**
   - `github.pr_reply_users` (config, reload, Settings), and the watermark and reply in
     `engine.checkPR`.
   - Docs: `docs/factory.md` (beside PR Steward), `docs/configuration.md`, SECURITY.md.
@@ -245,6 +253,20 @@ Each slice is one PR that passes `just check`.
     feedback during a run waits for the next, an unlisted login and an approval run nothing,
     and old comments are not replayed. End to end on Gitea: a held pull request gets "rename
     X", and the same pull request updates.
+  - Done: `engine.replyOnPR`, called from `checkPR` for a job that has ended (held, failed or
+    cancelled) with its pull request open and no watch on its checks. `github.handle` can't
+    be listed, and its feedback is ignored anyway, so an agent's own comment cannot rerun
+    its job. Ignored feedback is logged once per control plane process, and so is a reply that
+    waits for another run. One look gathers every reply into one rerun, whose touch is the
+    reviewer's, or the forge's when several people replied.
+  - End to end against Gitea 28.5, with a local runner on a shell-only pipeline that opens a
+    pull request and holds it for review:
+    - `other`'s comment was logged once and ignored, and their approval did nothing,
+    - `owner`'s review and its inline comment were added to the log, with file and line, and
+      ran the job again,
+    - the run pushed a second commit to the same pull request, and the gate held it again,
+      with a marked verdict,
+    - later looks read the same feedback and ran nothing.
 
 ## Decisions
 

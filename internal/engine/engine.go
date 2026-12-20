@@ -48,6 +48,9 @@ type PR struct {
 	ChangedAt time.Time
 	// OpenedAt is when it was opened, if GitHub said.
 	OpenedAt time.Time
+	// UpdatedAt is when anything on it last changed, such as a comment or
+	// review, if the forge said.
+	UpdatedAt time.Time
 }
 
 // BotEmail is the commit author email of every agent run.
@@ -112,7 +115,14 @@ type Options struct {
 	// Reviews, when set, reads who reviewed a pull request once it merges,
 	// for the dashboard.
 	Reviews ReviewReader
-	Post    Poster
+	// Feedback, when set, reads what people said on a job's open pull
+	// request, so that feedback from PRReplyUsers runs the job again.
+	Feedback FeedbackReader
+	// PRReplyUsers is github.pr_reply_users: the logins whose comments and
+	// reviews on an ended job's open pull request run it again. Empty turns
+	// pull request replies off.
+	PRReplyUsers []string
+	Post         Poster
 	// Notify, when set, tells someone when a job pauses at an approval gate,
 	// opens a pull request that waits for a person, or fails.
 	Notify Notifier
@@ -167,6 +177,15 @@ type Engine struct {
 	now         func() time.Time
 	sleep       func(context.Context, time.Duration) bool
 	deliverNext time.Time
+	// prRepliesOn is when PRReplyUsers was last turned on, and
+	// prCursorsCleared whether the pull request reply cursors were dropped
+	// since it was last turned off.
+	prRepliesOn      time.Time
+	prCursorsCleared bool
+	// prIgnored and prWaiting are what the pull request loop alone has
+	// logged: ignored feedback by key, and jobs whose replies wait.
+	prIgnored map[string]bool
+	prWaiting map[string]bool
 }
 
 func (e *Engine) logf(format string, args ...any) {
@@ -182,7 +201,7 @@ func New(options Options) *Engine {
 	if options.Log == nil {
 		options.Log = io.Discard
 	}
-	return &Engine{Options: options, now: time.Now}
+	return &Engine{Options: options, now: time.Now, prRepliesOn: time.Now()}
 }
 
 func (e *Engine) snapshotLocked() *runConfig {
@@ -272,6 +291,12 @@ func (e *Engine) autoMerge() bool {
 	return e.AutoMerge
 }
 
+func (e *Engine) handle() string {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return e.Handle
+}
+
 func (e *Engine) stewardRetries() int {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
@@ -359,7 +384,7 @@ func (e *Engine) pruneRunConfigs(ctx context.Context) {
 // Reload swaps the engine's factory and reloadable config atomically while
 // pinning every currently queued or awaiting-run ticket to the configuration
 // it started with, tied to that ticket's current UpdatedAt generation.
-func (e *Engine) Reload(queuedTickets []tickets.Ticket, loaded *factory.Factory, runTimeout time.Duration, handle string, autoMerge bool, stewardRetries int, tokens TokenMinter, identity IdentityFinder) {
+func (e *Engine) Reload(queuedTickets []tickets.Ticket, loaded *factory.Factory, runTimeout time.Duration, handle string, autoMerge bool, stewardRetries int, prReplyUsers []string, tokens TokenMinter, identity IdentityFinder) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	previous := e.snapshotLocked()
@@ -377,6 +402,13 @@ func (e *Engine) Reload(queuedTickets []tickets.Ticket, loaded *factory.Factory,
 	e.Handle = handle
 	e.AutoMerge = autoMerge
 	e.StewardRetries = stewardRetries
+	if len(e.PRReplyUsers) == 0 && len(prReplyUsers) > 0 {
+		e.prRepliesOn = e.now()
+	}
+	if len(prReplyUsers) == 0 {
+		e.prCursorsCleared = false
+	}
+	e.PRReplyUsers = slices.Clone(prReplyUsers)
 	e.GitHubToken = tokens
 	e.Identity = identity
 }

@@ -121,6 +121,9 @@ func (e *Engine) CheckPRs(ctx context.Context) error {
 	if e.FindPR == nil {
 		return nil
 	}
+	if err := e.forgetPRReplies(ctx); err != nil {
+		return err
+	}
 	open, err := e.Store.TicketsWithOpenPRs(ctx)
 	if err != nil {
 		return err
@@ -194,6 +197,12 @@ func (e *Engine) checkPR(ctx context.Context, listed tickets.Ticket) error {
 		if err := e.lookAt(ctx, ticket, pr.Number); err != nil {
 			return fmt.Errorf("job %s (%s): pull request #%d: %w", ticket.ID, listed.Repo, pr.Number, err)
 		}
+		return nil
+	}
+	// The job has ended and its pull request is open: held for review,
+	// failed or cancelled. A reviewer's feedback runs it again.
+	if err := e.replyOnPR(ctx, ticket, pr); err != nil {
+		return fmt.Errorf("job %s (%s): pull request #%d: %w", ticket.ID, listed.Repo, pr.Number, err)
 	}
 	return nil
 }

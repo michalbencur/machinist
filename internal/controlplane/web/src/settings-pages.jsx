@@ -245,6 +245,11 @@ export function GitHubPage({ onSignedOut }) {
         <Fact name="Auto-merge" hint={settings.auto_merge ? "github.auto_merge: merges low-risk pull requests once checks, review, and the merge gate pass." : "github.auto_merge is false (observe mode): the merge gate still evaluates and comments on every pull request, and nothing merges automatically."}>
           <OnOff on={settings.auto_merge} labels={["On", "Observe mode"]} />
         </Fact>
+        <Fact name="Pull request replies" hint={settings.pr_reply_users?.length ? "github.pr_reply_users: a comment or review from these logins on the open pull request of a job that has ended runs the job again." : "Set github.pr_reply_users in config.yaml so reviewers can send a job back with feedback on its pull request."}>
+          {settings.pr_reply_users?.length
+            ? <ul className="settings-values">{settings.pr_reply_users.map(user => <li key={user}><code>{user}</code></li>)}</ul>
+            : <span className="settings-inline"><OnOff on={false} /><DocsLink href={`${docs}factory.md#replies-on-pull-requests`}>Read how</DocsLink></span>}
+        </Fact>
       </Facts>
       <section className="settings-section" aria-labelledby="github-issues-title">
         <div className="section-head">

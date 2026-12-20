@@ -184,6 +184,10 @@ type GitHub struct {
 	// on the same branch when its pull request fails CI or hits a merge
 	// conflict. It defaults to DefaultStewardRetries; 0 disables PR Steward.
 	StewardRetries *int `yaml:"steward_retries"`
+	// PRReplyUsers are the forge logins whose comments and reviews on an
+	// ended job's open pull request run the job again on the same branch.
+	// Compared without case. Empty turns pull request replies off.
+	PRReplyUsers []string `yaml:"pr_reply_users"`
 }
 
 // AutoMerges reports whether jobs may merge their own pull requests.
@@ -921,6 +925,28 @@ func applyGitHubDefaults(github GitHub, base string) (GitHub, error) {
 			return GitHub{}, fmt.Errorf("github.steward_retries must be between 0 and %d", MaxStewardRetries)
 		}
 	}
+	users := make([]string, 0, len(github.PRReplyUsers))
+	for _, user := range github.PRReplyUsers {
+		user = strings.TrimSpace(user)
+		if user == "" {
+			continue
+		}
+		if strings.ContainsAny(user, " \t\r\n/") {
+			return GitHub{}, fmt.Errorf("github.pr_reply_users: invalid login %q", user)
+		}
+		if strings.HasSuffix(strings.ToLower(user), "[bot]") {
+			// A GitHub App's runs comment as its bot, so listing one could
+			// let a run's own comment run its job again.
+			return GitHub{}, fmt.Errorf("github.pr_reply_users: %q is an app; list people", user)
+		}
+		if github.Handle != "" && strings.EqualFold(user, github.Handle) {
+			// Machinist's own comments carry a marker, but a run's agent
+			// could comment as the handle too, and rerun its own job.
+			return GitHub{}, fmt.Errorf("github.pr_reply_users: %q is github.handle, the login Machinist acts as; give Machinist its own account", user)
+		}
+		users = append(users, user)
+	}
+	github.PRReplyUsers = users
 	if err := applyAppDefaults(github.App, base); err != nil {
 		return GitHub{}, err
 	}

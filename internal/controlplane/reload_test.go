@@ -858,8 +858,8 @@ github:
 			t.Fatalf("reload failed: %d %q", status, errMsg)
 		}
 		st := rf.server.state()
-		rf.server.engine.Reload(nil, origState.factory, origState.config.Server.RunDeadline(), origState.config.GitHub.Handle, origState.config.GitHub.AutoMerges(), origState.config.GitHub.StewardRetryLimit(), nil, nil)
-		rf.server.engine.Reload(staleQueued, st.factory, st.config.Server.RunDeadline(), st.config.GitHub.Handle, st.config.GitHub.AutoMerges(), st.config.GitHub.StewardRetryLimit(), nil, nil)
+		rf.server.engine.Reload(nil, origState.factory, origState.config.Server.RunDeadline(), origState.config.GitHub.Handle, origState.config.GitHub.AutoMerges(), origState.config.GitHub.StewardRetryLimit(), nil, nil, nil)
+		rf.server.engine.Reload(staleQueued, st.factory, st.config.Server.RunDeadline(), st.config.GitHub.Handle, st.config.GitHub.AutoMerges(), st.config.GitHub.StewardRetryLimit(), nil, nil, nil)
 		if rf.server.engine.PinnedFactory(tk.ID, staleQueued[0].UpdatedAt) != origState.factory {
 			t.Fatal("expected stale v1 pin to be present for pre-claim generation")
 		}

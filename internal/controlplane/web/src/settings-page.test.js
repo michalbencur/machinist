@@ -69,7 +69,7 @@ test("Settings: a new install opens on the overview, each page has a route, and 
     }
     if (url === "/api/v1/projects/owner/web" && options.method === "DELETE") { projects = []; return reply(200, setup()); }
     if (url === "/api/v1/settings/github") return reply(200, {
-      handle: "machinist-bot", auto_merge: true, app: { id: 42, name: "machinistagent[bot]", install_url: "https://github.com/apps/machinistagent/installations/new" },
+      handle: "machinist-bot", auto_merge: true, pr_reply_users: ["alice", "bob"], app: { id: 42, name: "machinistagent[bot]", install_url: "https://github.com/apps/machinistagent/installations/new" },
       repositories: [
         { repo: "owner/web", default_branch: "main", protected: true, admin: false, warnings: [] },
         { repo: "owner/api", default_branch: "trunk", protected: false, admin: true, warnings: ["trunk has no branch protection, and auto-merge is on.", "The login is an admin here."] },
@@ -302,6 +302,7 @@ test("Settings: a new install opens on the overview, each page has a route, and 
   await eventually(() => assert.match(document.querySelector(".settings-facts")?.textContent || "", /machinistagent\[bot\]/));
   assert.match(document.querySelector(".page-sub").textContent, /1 repository needs a look/);
   assert.match(document.querySelector(".settings-facts").textContent, /Auto-merge.*On/);
+  assert.match(document.querySelector(".settings-facts").textContent, /Pull request replies.*alice.*bob/);
   assert.deepEqual([...document.querySelectorAll(".settings-row .pill")].map(pill => pill.textContent), ["Protected", "Not protected"]);
   assert.equal(document.querySelectorAll(".settings-warnings li").length, 2);
 
@@ -718,6 +719,7 @@ test("Settings: cold loads show layout-matched skeletons, cached tab switches re
   await go("#/settings/github");
   await eventually(() => assert.match(document.querySelector(".settings-facts")?.textContent || "", /machinist-bot/));
   assert.match(document.querySelector(".settings-facts").textContent, /Auto-merge.*Observe mode/);
+  assert.match(document.querySelector(".settings-facts").textContent, /Pull request replies.*Off/);
   await go("#/settings/linear");
   await eventually(() => assert.match(document.querySelector(".settings-howto")?.textContent || "", /LINEAR_CLIENT_ID/));
   await go("#/settings/tokens");

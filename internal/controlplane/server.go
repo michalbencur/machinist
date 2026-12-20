@@ -222,10 +222,12 @@ func New(machinistConfig config.Config, store *tickets.Store, loaded *factory.Fa
 		PullRequests: func(repository string, number int) ship.Pull {
 			return pullRequest{forge: repositories, repository: repository, number: number}
 		},
-		Reviews: humanReviews(repositories),
-		Commit:  repositories.Commit,
-		Post:    repositories.PostComment,
-		Notify:  notifier,
+		Reviews:      humanReviews(repositories),
+		Feedback:     repositories.Feedback,
+		PRReplyUsers: machinistConfig.GitHub.PRReplyUsers,
+		Commit:       repositories.Commit,
+		Post:         repositories.PostComment,
+		Notify:       notifier,
 		Trigger: func(ctx context.Context, req engine.TriggerRequest) (tickets.Ticket, bool, error) {
 			tk, created, err := intake.Trigger(ctx, sources.TriggerRequest{
 				Key:            req.Key,
@@ -554,7 +556,7 @@ func findPR(repositories forge.Forge) engine.PRFinder {
 		if err != nil || found == nil {
 			return nil, err
 		}
-		pr := &engine.PR{Number: found.Number, Closed: found.State == forge.PRClosed, Merged: found.State == forge.PRMerged, OpenedAt: found.CreatedAt}
+		pr := &engine.PR{Number: found.Number, Closed: found.State == forge.PRClosed, Merged: found.State == forge.PRMerged, OpenedAt: found.CreatedAt, UpdatedAt: found.UpdatedAt}
 		if pr.Merged {
 			pr.ChangedAt = found.MergedAt
 			pr.MergeSHA = found.MergeSHA

@@ -2769,6 +2769,12 @@ func (s *Store) SetCursor(ctx context.Context, source, repo string, value time.T
 	return err
 }
 
+// DeleteCursors forgets every position stored for a source.
+func (s *Store) DeleteCursors(ctx context.Context, source string) error {
+	_, err := s.q().ExecContext(ctx, `DELETE FROM source_cursors WHERE source=?`, source)
+	return err
+}
+
 // Outbound is one message waiting to be posted.
 type Outbound struct {
 	EntryID int64

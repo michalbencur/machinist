@@ -21,6 +21,8 @@ outdated branches. It also queues a fix run when the pull request conflicts or a
 Links in the web app, MCP and notifications point at the Gitea server.
 
 Gitea issues can start jobs too: see [Start jobs from Gitea issues](#start-jobs-from-gitea-issues).
+A reviewer in `github.pr_reply_users` can send a job back with a comment or review on its
+pull request: see [Replies on pull requests](factory.md#replies-on-pull-requests).
 
 What does not work on Gitea:
 

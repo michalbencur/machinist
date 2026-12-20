@@ -28,8 +28,11 @@ type GitHubSettings struct {
 	// Handle is github.handle, the login commits and comments are made under.
 	Handle string `json:"handle"`
 	// App is the GitHub App, or nil when runs use the runner's own GH_TOKEN.
-	App          *AppView             `json:"app,omitempty"`
-	AutoMerge    bool                 `json:"auto_merge"`
+	App       *AppView `json:"app,omitempty"`
+	AutoMerge bool     `json:"auto_merge"`
+	// PRReplyUsers is github.pr_reply_users: whose comments and reviews on
+	// a job's open pull request run the job again. Empty is off.
+	PRReplyUsers []string             `json:"pr_reply_users"`
 	GitHubIssues GitHubIssuesSettings `json:"github_issues"`
 	Repositories []RepositoryAccess   `json:"repositories"`
 }
@@ -105,6 +108,7 @@ func (s *Server) githubSettings(w http.ResponseWriter, r *http.Request, _ string
 	settings := GitHubSettings{
 		Handle:       st.config.GitHub.Handle,
 		AutoMerge:    st.config.GitHub.AutoMerges(),
+		PRReplyUsers: append([]string{}, st.config.GitHub.PRReplyUsers...),
 		GitHubIssues: issues,
 		Repositories: []RepositoryAccess{},
 	}

@@ -637,6 +637,37 @@ of immediately failing or abandoning it:
   `failed` (on CI failure) or leaving the pull request open (on merge conflict) and notifies
   a person.
 
+### Replies on pull requests
+
+When the merge gate holds a pull request for a person, or the job failed or was cancelled
+with its pull request still open, a reviewer can send it back with feedback on the pull
+request itself. Set `github.pr_reply_users` to the forge logins allowed to do this:
+
+```yaml
+github:
+  pr_reply_users: [alice, bob]
+```
+
+Within a minute of a comment or review from one of them, Machinist adds it to the job's log
+and runs the job again on the same branch. The agent sees the feedback in its prompt and
+pushes to the same branch, so the same pull request updates, and the merge gate judges the
+new head. This works on GitHub and Gitea, whatever started the job.
+
+- **What counts:** a comment on the pull request, a review that requests changes or comments,
+  and each of its inline comments, which keep their file and line. Any such comment counts,
+  even a "thanks", so say what to change.
+- **What does not:** approving, dismissed and pending reviews; conversation comments hidden
+  on GitHub (GitHub does not say which inline comments are hidden, so those count);
+  Machinist's own comments; comments by anyone not listed, which are logged once and
+  ignored; and discussion from before the setting was last turned on.
+- **While the job runs:** feedback waits, and the next run gets all of it. Feedback on a pull
+  request still waiting for its checks waits too, until Machinist stops watching them.
+- **Limits:** one rerun per look, however many replies. A rerun from a reply starts the job's
+  `github.steward_retries` afresh, as any rerun does. Neither `github.handle` nor an app's
+  `name[bot]` login can be listed, so a run's own comment never runs its job again; give
+  Machinist its own account. A pull request that has not changed since the last look is not
+  read, so replies cost the forge's API little.
+
 In opt-in review pipelines (such as [`cross-model-review.yaml`](../examples/pipelines/cross-model-review.yaml)),
 the reviser does not judge its own fixes. `scripts/review.sh` removes any `review.json`
 before the review runs, and fails the step if the review writes none. `scripts/revise.sh`

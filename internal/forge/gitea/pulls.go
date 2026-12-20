@@ -68,7 +68,7 @@ func (p pull) state() forge.PRState {
 }
 
 func (p pull) reference() *forge.PRRef {
-	reference := &forge.PRRef{Number: p.Number, State: p.state(), CreatedAt: p.CreatedAt}
+	reference := &forge.PRRef{Number: p.Number, State: p.state(), CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt}
 	if p.MergedAt != nil {
 		reference.MergedAt = *p.MergedAt
 	}
