@@ -235,27 +235,72 @@ func list[T any](ctx context.Context, f *Forge, operation, path string, query ur
 	return all, err
 }
 
+// ErrIncomplete means a listing has more pages than the client reads, so
+// reading only part of it would hide the rest.
+var ErrIncomplete = errors.New("gitea: the listing is too long to read whole")
+
+// listWhole is list, but fails with ErrIncomplete instead of returning part
+// of a listing longer than maxPages.
+func listWhole[T any](ctx context.Context, f *Forge, operation, path string, query url.Values) ([]T, error) {
+	return collectWhole[T](ctx, f, operation, path, query, lastPage)
+}
+
+// listWholeUntilEmpty is listWhole for a listing whose X-Total-Count counts
+// only the page it is on, as an issue's timeline does, and whose pages can
+// come back short when Gitea hides items from the caller. It reads until a
+// page is empty.
+func listWholeUntilEmpty[T any](ctx context.Context, f *Forge, operation, path string, query url.Values) ([]T, error) {
+	return collectWhole[T](ctx, f, operation, path, query, func(_ http.Header, _, got int) bool { return got == 0 })
+}
+
+func collectWhole[T any](ctx context.Context, f *Forge, operation, path string, query url.Values, last func(http.Header, int, int) bool) ([]T, error) {
+	var all []T
+	ended, err := walkPages(ctx, f, operation, path, query, last, func(item T) bool {
+		all = append(all, item)
+		return true
+	})
+	if err != nil {
+		return nil, err
+	}
+	if !ended {
+		return nil, fmt.Errorf("%s: %w", operation, ErrIncomplete)
+	}
+	return all, nil
+}
+
 // each pages through a listing as list does, handing each item to keep
 // until it returns false.
 func each[T any](ctx context.Context, f *Forge, operation, path string, query url.Values, keep func(T) bool) error {
+	_, err := walk(ctx, f, operation, path, query, keep)
+	return err
+}
+
+// walk is each, and says whether it reached the end: the listing's last
+// page, or an item keep refused.
+func walk[T any](ctx context.Context, f *Forge, operation, path string, query url.Values, keep func(T) bool) (bool, error) {
+	return walkPages(ctx, f, operation, path, query, lastPage, keep)
+}
+
+// walkPages is walk, with last deciding which page ends the listing.
+func walkPages[T any](ctx context.Context, f *Forge, operation, path string, query url.Values, last func(http.Header, int, int) bool, keep func(T) bool) (bool, error) {
 	seen := 0
 	for page := 1; page <= maxPages; page++ {
 		var items []T
 		header, err := f.decode(ctx, operation, http.MethodGet, path, paged(query, page), nil, &items)
 		if err != nil {
-			return err
+			return false, err
 		}
 		for _, item := range items {
 			if !keep(item) {
-				return nil
+				return true, nil
 			}
 		}
 		seen += len(items)
-		if lastPage(header, seen, len(items)) {
-			return nil
+		if last(header, seen, len(items)) {
+			return true, nil
 		}
 	}
-	return nil
+	return false, nil
 }
 
 func paged(query url.Values, page int) url.Values {

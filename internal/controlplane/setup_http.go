@@ -196,7 +196,8 @@ func (s *Server) setup(ctx context.Context, refresh bool) (Setup, error) {
 	}
 	setup.Checks = append(setup.Checks, linear)
 
-	ghIssues := SetupCheck{Name: "GitHub Issues", OK: st.githubIssues != nil}
+	forgeName := s.site.Name()
+	ghIssues := SetupCheck{Name: forgeName + " Issues", OK: st.githubIssues != nil}
 	if st.githubIssues != nil {
 		label := st.config.GitHubIssues.EffectiveLabel()
 		watched := watchedGitHubIssueRepos(st.config)
@@ -207,13 +208,10 @@ func (s *Server) setup(ctx context.Context, refresh bool) (Setup, error) {
 		ghIssues.Detail = fmt.Sprintf("On. Open issues labeled %q in %d watched %s start jobs.", label, len(watched), repoWord)
 	} else {
 		ghIssues.Detail = "Off. This is optional."
-		ghIssues.Fix = "Add a github_issues section to config.yaml with allowed_users to start jobs from labeled GitHub issues."
+		ghIssues.Fix = "Add a github_issues section to config.yaml with allowed_users to start jobs from labeled " + forgeName + " issues."
 		ghIssues.Link = docs + "github-issues.md#set-it-up"
 	}
-	if s.site.IsGitHub() {
-		// Machinist cannot read issues on another forge, so it offers none.
-		setup.Checks = append(setup.Checks, ghIssues)
-	}
+	setup.Checks = append(setup.Checks, ghIssues)
 
 	if check, ok := factoryCheck(st.factory); ok {
 		setup.Checks = append(setup.Checks, check)

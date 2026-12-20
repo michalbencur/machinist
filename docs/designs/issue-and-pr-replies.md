@@ -1,6 +1,6 @@
 # Engineering Spec: Gitea Issues, and replies on pull requests
 
-* **Status:** Proposed
+* **Status:** Slice 1 done
 * **Date:** 2026-12-20
 * **Scope:** This fork only, like the [Gitea forge](gitea-forge.md). It builds on
   [job sources](issue-sources.md) and replaces slice 6's Gitea Issues source.
@@ -59,7 +59,10 @@ the design.
 - **Who added a label.** `GET /repos/{r}/issues/{n}/timeline` has a `label` event for each
   change, with `user`, `label.name` and `body` `"1"` for added or `""` for removed. Several
   events can share one second, so the order is the list's order, not `created_at`.
-  Re-adding a label the issue already has records nothing.
+  Re-adding a label the issue already has records nothing. The timeline's `X-Total-Count`
+  is the size of the page, not of the timeline, so it is read until a page comes back
+  empty. Trusting the header stopped after 50 events, and named whoever added the label
+  before a later removal.
 - **Only writers can label.** A user without write access gets HTTP 403 when labelling, so a
   label event's author always had write access when they added it.
 - **No permission check for a bot.** `GET /repos/{r}/collaborators/{u}/permission` answers
@@ -69,7 +72,8 @@ the design.
 - **Comments.** `GET /repos/{r}/issues/comments?since=` lists the conversation comments of
   every issue and pull request in the repository. An issue's comment has `issue_url` and an
   empty `pull_request_url`, and a pull request's comment has it the other way round.
-  `since` is inclusive and whole seconds. An HTML comment in a body, such as
+  `since` is inclusive and whole seconds, and `since` and `before` match a comment's last
+  edit, not its creation. An HTML comment in a body, such as
   `<!-- machinist -->`, comes back unchanged.
 - **Reviews are separate.** That list leaves out review bodies and inline comments. They come
   from `GET /repos/{r}/pulls/{n}/reviews` (`state` is `APPROVED`, `REQUEST_CHANGES` or
@@ -106,8 +110,9 @@ the design.
 - **Our own comments.** Every comment the tracker posts ends with `<!-- machinist -->`, and
   `Replies` drops comments containing it, as GitHub Issues does. The bot's login is not used
   for this, because on GitHub `GH_TOKEN` can be an allowed user's own token.
-- **Cursors.** `since` is inclusive at whole seconds, so a comment at the cursor's second is
-  read again. The poller already skips a reply it has seen by its comment key.
+- **Cursors.** `since` is inclusive at whole seconds. Issues and comments at exactly the
+  cursor are dropped, as GitHub Issues drops them, so an ignored issue is not read again on
+  every poll.
 
 ### Replies on pull requests
 
@@ -171,17 +176,34 @@ the design.
 
 Each slice is one PR that passes `just check`.
 
-- [ ] **1. Gitea Issues source.**
+- [x] **1. Gitea Issues source.**
   - `GiteaIssues` tracker and its `httptest` fake. Wire it from config on Gitea, and drop
     the startup refusal.
-  - The `gitea` source in the store's source list, its filter, and its mark in the web app.
-  - Setup checks for Gitea Issues: the token can read issues and write labels on each
-    watched repository. Settings names the forge.
+  - The `gitea` source's name and mark in the web app. A tracker's name is already its jobs'
+    source, so the store and the filter need nothing.
+  - Setup shows a **Gitea Issues** check, on or off, as it does for GitHub Issues. Settings
+    names the forge.
   - Docs: `docs/gitea.md`, `docs/github-issues.md` (a Gitea note), `docs/configuration.md`.
   - *Accept:* tests show a label from an allowed user starts one job and one from anyone
     else starts none, a removed label fails closed, and the tracker's own comments are never
     replies. Against a real Gitea: label, start comment, pull request link, reply rerun and
     close on merge.
+  - Done: `forge/gitea` gained issue calls outside `forge.Forge`, used by `GiteaIssues`.
+    `TestTrackerOnARealGitea` runs them against a real server. Against Gitea 28.5, with the
+    control plane polling it:
+    - a label from an allowed user, added later or while opening the issue, started one job,
+      with the in-progress label and the start comment,
+    - a label from a writer not in `allowed_users` was ignored and logged once,
+    - a reply from an allowed user ran the cancelled job again, and one from anyone else was
+      logged and ignored.
+  - No runner ran, so the pull request link and closing on merge are covered by unit tests,
+    over the same calls the live test made.
+  - An issue updated exactly at the cursor is dropped, as GitHub Issues drops it. Gitea's
+    `since` counts its own second, so otherwise an ignored issue was listed on every poll.
+  - Known limit: when more than 1000 comments arrive in one poll, the poller narrows the
+    window. A reply created in a narrowed window but edited after it is then missed, because
+    Gitea's window matches the edit. Filtering on the edit time instead would log an edited,
+    ignored comment on every poll.
 - [ ] **2. Pull request feedback from the forge.**
   - `forge.Feedback` on GitHub, Gitea and `forgetest`, with contract tests.
   - The marker on every pull request comment Machinist posts.

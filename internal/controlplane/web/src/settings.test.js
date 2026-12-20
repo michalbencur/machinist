@@ -10,6 +10,7 @@ test("the side nav lists one page per topic, overview first", () => {
 test("a setup check links to the page that holds more about it", () => {
   assert.deepEqual(checkLink("GitHub"), ["#/settings/github", "Open GitHub settings"]);
   assert.deepEqual(checkLink("GitHub Issues"), ["#/settings/github", "Open GitHub settings"]);
+  assert.deepEqual(checkLink("Gitea Issues"), ["#/settings/github", "Open Gitea settings"]);
   assert.deepEqual(checkLink("Projects"), ["#/settings/projects", "Open Projects settings"]);
   assert.deepEqual(checkLink("Agents"), ["#/settings/factory", "Open Factory"]);
   assert.deepEqual(checkLink("Factory"), ["#/settings/factory", "Open Factory"]);

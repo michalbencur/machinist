@@ -27,7 +27,7 @@ the job, the job keeps its ID and gets a new run.
 | Forge | Where the repositories live and pull requests merge: GitHub, or a Gitea server (this fork). Name the forge itself in copy, such as "GitHub refused the merge", and say forge only where any of them fits. |
 | Control plane | The service that accepts work, queues runs and records their progress and outcomes. |
 | Runner | The daemon that asks the control plane for work and executes steps. Use **host** for the machine running the daemon and **sandbox** for an isolated execution environment. |
-| Job | One request for work with a pipeline and a job branch (`machinist/<job-id>`). An issue in Linear or GitHub can be the source of a job. |
+| Job | One request for work with a pipeline and a job branch (`machinist/<job-id>`). An issue in Linear, GitHub or Gitea can be the source of a job. |
 | Run | One attempt to execute a job. A run can start at the first step or continue from a checkpoint. |
 | Workspace | The working directory shared by the steps of a run. |
 | Checkpoint | Saved workspace state that allows a later run to resume work. |

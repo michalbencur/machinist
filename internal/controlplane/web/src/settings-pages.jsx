@@ -246,15 +246,15 @@ export function GitHubPage({ onSignedOut }) {
           <OnOff on={settings.auto_merge} labels={["On", "Observe mode"]} />
         </Fact>
       </Facts>
-      {onGitHub && <section className="settings-section" aria-labelledby="github-issues-title">
+      <section className="settings-section" aria-labelledby="github-issues-title">
         <div className="section-head">
-          <h2 id="github-issues-title" className="chart-title">GitHub Issues</h2>
+          <h2 id="github-issues-title" className="chart-title">{name} Issues</h2>
           <OnOff on={Boolean(issues?.enabled)} />
         </div>
         {issues?.enabled
           ? <>
-            <p className="page-note">Open GitHub issues with the trigger label start jobs when labeled by an allowed user.</p>
-            <Facts label="GitHub Issues settings">
+            <p className="page-note">Open {name} issues with the trigger label start jobs when labeled by an allowed user.</p>
+            <Facts label={`${name} Issues settings`}>
               <Fact name="Trigger label" hint="github_issues.label: applying this label to an open issue queues a job."><code>{issues.label}</code></Fact>
               {issues.in_progress_label && <Fact name="In-progress label" hint="github_issues.in_progress_label: applied while a job is running."><code>{issues.in_progress_label}</code></Fact>}
               <Fact name="Watched repositories" hint="Open issues in these repositories are polled.">
@@ -269,10 +269,10 @@ export function GitHubPage({ onSignedOut }) {
             </Facts>
           </>
           : <p className="page-note">
-            Off. Add a <code>github_issues</code> section to config.yaml with <code>allowed_users</code> and run <code>machinist reload</code> to start jobs from labeled GitHub issues.{" "}
+            Off. Add a <code>github_issues</code> section to config.yaml with <code>allowed_users</code> and run <code>machinist reload</code> to start jobs from labeled {name} issues.{" "}
             <DocsLink href={issues?.docs || `${docs}github-issues.md#set-it-up`}>Read the setup guide</DocsLink>
           </p>}
-      </section>}
+      </section>
       <section className="settings-section" aria-labelledby="branches-title">
         <h2 id="branches-title" className="chart-title">Default branches</h2>
         <p className="page-note">Branch protection is what stops a pull request merging before its checks pass. Machinist does not change it.</p>

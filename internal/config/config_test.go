@@ -64,6 +64,19 @@ func TestLoadConfigReadsTheForge(t *testing.T) {
 	}
 }
 
+func TestLoadConfigTakesIssuesOnGitea(t *testing.T) {
+	t.Setenv(GitHubTokenEnv, "bot-token")
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	writeTestFile(t, path, "forge:\n  kind: gitea\n  url: https://git.example.com\ngithub:\n  repositories: [owner/repo]\ngithub_issues:\n  allowed_users: [alice]\n")
+	loaded, err := LoadConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !loaded.GitHubIssues.Enabled() || loaded.GitHubIssues.EffectiveLabel() != "machinist" {
+		t.Fatalf("github_issues = %+v, want it on with the default label", loaded.GitHubIssues)
+	}
+}
+
 func TestLoadConfigReadsTheCurrentDirectoryByDefault(t *testing.T) {
 	directory := t.TempDir()
 	t.Chdir(directory)
@@ -175,7 +188,6 @@ func TestLoadConfigRejectsInvalidValues(t *testing.T) {
 		{"forge:\n  url: https://github.example.com\n", "github.com only"},
 		{"forge:\n  host: git.example.com\n", "unknown key host"},
 		{"forge:\n  kind: gitea\n  url: https://git.example.com\ngithub:\n  app:\n    id: 1\n    private_key_file: app.pem\n", "a GitHub App cannot sign in to Gitea"},
-		{"forge:\n  kind: gitea\n  url: https://git.example.com\ngithub:\n  repositories: [owner/repo]\ngithub_issues:\n  allowed_users: [alice]\n", "cannot read Gitea issues"},
 		{"github:\n  steward_retries: 6\n", "github.steward_retries"},
 		{"linear:\n  poll_interval: 60s\n", "set projects or teams"},
 		{"linear:\n  max_jobs_per_hour: 5\n", "set projects or teams"},
@@ -614,7 +626,7 @@ github_issues:
 	for _, tc := range []struct{ body, want string }{
 		{"github:\n  repositories: [owner/one]\ngithub_issues:\n  label: machinist\n", "allowed_users"},
 		{"github:\n  repositories: [owner/one]\ngithub_issues:\n  allowed_users: []\n", "allowed_users"},
-		{"github:\n  repositories: [owner/one]\ngithub_issues:\n  allowed_users: [\"bad user\"]\n", "invalid GitHub login"},
+		{"github:\n  repositories: [owner/one]\ngithub_issues:\n  allowed_users: [\"bad user\"]\n", "invalid login"},
 		{"github:\n  repositories: [owner/one]\ngithub_issues:\n  allowed_users: [alice]\n  poll_seconds: 5\n", "poll_seconds"},
 		{"github:\n  repositories: [owner/one]\ngithub_issues:\n  allowed_users: [alice]\n  poll_seconds: -1\n", "poll_seconds"},
 		{"github:\n  repositories: [owner/one]\ngithub_issues:\n  allowed_users: [alice]\n  max_jobs_per_hour: -1\n", "max_jobs_per_hour"},
