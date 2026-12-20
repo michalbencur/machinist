@@ -166,7 +166,7 @@ func (g *GiteaIssues) Replies(ctx context.Context, since, until time.Time) ([]Re
 			}
 		}
 		for _, comment := range comments {
-			if strings.TrimSpace(comment.Body) == "" || strings.Contains(comment.Body, githubCommentMarker) || !assigned[comment.Issue] {
+			if strings.TrimSpace(comment.Body) == "" || forge.Marked(comment.Body) || !assigned[comment.Issue] {
 				continue
 			}
 			ref := formatGitHubIssue(repo, comment.Issue)
@@ -193,7 +193,7 @@ func (g *GiteaIssues) Comment(ctx context.Context, issue, body string) error {
 	if err != nil {
 		return err
 	}
-	return giteaError(g.API.PostComment(ctx, repo, number, markComment(body)))
+	return giteaError(g.API.PostComment(ctx, repo, number, forge.Mark(body)))
 }
 
 // Return takes off the in-progress label and comments, because the job ended

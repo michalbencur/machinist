@@ -1,6 +1,6 @@
 # Engineering Spec: Gitea Issues, and replies on pull requests
 
-* **Status:** Slice 1 done
+* **Status:** Slices 1 and 2 done
 * **Date:** 2026-12-20
 * **Scope:** This fork only, like the [Gitea forge](gitea-forge.md). It builds on
   [job sources](issue-sources.md) and replaces slice 6's Gitea Issues source.
@@ -126,21 +126,37 @@ the design.
     inline comments, which keep their file and line.
 
   Machinist leaves out:
-  - approving reviews and their comments,
+  - approving, dismissed and pending reviews, and the inline comments submitted with them,
   - comments with the marker,
-  - comments a forge reports hidden,
+  - conversation comments a forge reports hidden (GitHub's REST API does not say which
+    inline comments are hidden, so those count),
   - empty bodies.
-- **Our own comments.** `machinist merge` (the gate verdict) and the watcher's messages add
-  `<!-- machinist -->` to every pull request comment they post. A comment with the marker is
-  never a reply.
+
+  A reply left later in an inline thread counts, whatever the review that opened the
+  thread decided. GitHub makes such a reply a review of its own. Gitea may hang it from the
+  thread's first review, so Gitea counts an inline comment left after its review was
+  submitted.
+- **Our own comments.** `machinist merge` adds `<!-- machinist -->` to the gate verdict, the
+  only pull request comment Machinist posts (the watcher writes to the job's log, not the
+  pull request). `forge.Marker` and `forge.Mark` hold the marker, shared with the issue
+  sources. A comment with the marker is never a reply.
 - **Forge.** `forge.Forge` gains `Feedback(ctx, repository, number, since)`. It returns
   neutral items with an ID, the author, the kind (comment, review, inline), the body, the
-  path and line for inline comments, and the time. GitHub reads
-  - issue comments, skipping minimized ones,
+  path and line for inline comments, and the time. `Feedback` itself leaves out what the list
+  above leaves out, except logins, so a caller cannot forget the marker. `since` counts from
+  its whole second, because forges keep whole seconds: a cursor of 10:00:00.6 still reads
+  a comment stored as 10:00:00. The reply key keeps one comment from running a job twice. An inline
+  comment counts from its review's submission when that is later, since a forge dates a
+  comment drafted in a pending review from the draft. GitHub reads
+  - `issues/{n}/comments`, leaving out those `gh pr view` reports minimized,
   - `pulls/{n}/reviews`,
-  - `pulls/{n}/comments`.
+  - `pulls/{n}/comments`, keeping those whose review is listed and counts.
 
-  Gitea reads the three calls above. `forgetest.Contract` covers both forges.
+  The REST API names an app `name[bot]`. `gh pr view` names it `name`, which an allowlist
+  could take for a person of that login, so it supplies only which comments are hidden,
+  matched by node ID. Gitea reads the three calls above, and one per review with inline
+  comments. `forgetest.Contract` covers the fake and Gitea; GitHub, reached through `gh`,
+  is tested against a fake `gh`.
 - **Where it runs.** `engine.checkPR` already reads every job's open pull request each
   `PRInterval`. After it reconciles the pull request's state, for a job that has ended
   (not `working` or `waiting`) and whose pull request is still open, it reads the feedback
@@ -164,6 +180,9 @@ the design.
 
 ## Security
 
+- A comment can be edited after it is left, by its author or by someone with the rights to
+  edit others' comments. `Feedback` reads the text as it stands when the look reads it,
+  under the original author's login. SECURITY.md gains a line on this with slice 3.
 - Issue and comment text steers the agent. That is already true of issue replies. Both
   allowlists limit who can send work. They don't limit what the text says. The limits stay
   the bot's permissions and branch protection.
@@ -204,11 +223,20 @@ Each slice is one PR that passes `just check`.
     window. A reply created in a narrowed window but edited after it is then missed, because
     Gitea's window matches the edit. Filtering on the edit time instead would log an edited,
     ignored comment on every poll.
-- [ ] **2. Pull request feedback from the forge.**
+- [x] **2. Pull request feedback from the forge.**
   - `forge.Feedback` on GitHub, Gitea and `forgetest`, with contract tests.
   - The marker on every pull request comment Machinist posts.
   - *Accept:* the contract covers each kind, approvals skipped, hidden comments skipped and
     `since`. `TestContractOnARealGitea` passes.
+  - Done: the contract checks comments and an inclusive `since`. It cannot submit a review,
+    so each forge's own test covers the kinds, approvals, dismissed and pending reviews,
+    hidden comments and deleted accounts. Against Gitea 28.5, `TestContractOnARealGitea`
+    and the new `TestFeedbackOnARealGitea` pass: a second user's "changes requested" review
+    and its inline comment come back, and their approval and its inline comment do not.
+    Read-only against a real GitHub pull request, Feedback returned an app's comment,
+    review and inline comment, and a person's reply in the thread, with paths and lines.
+  - The merge gate's duplicate check compares the marked verdict, so a verdict without a
+    head commit is still posted once.
 - [ ] **3. Replies on pull requests resume the job.**
   - `github.pr_reply_users` (config, reload, Settings), and the watermark and reply in
     `engine.checkPR`.
@@ -218,9 +246,9 @@ Each slice is one PR that passes `just check`.
     and old comments are not replayed. End to end on Gitea: a held pull request gets "rename
     X", and the same pull request updates.
 
-## Open questions
+## Decisions
 
-- **Any comment, or only a mention.** This design runs the job on any comment from a listed
-  reviewer, like issue replies. A "thanks" would run it too. Requiring `@<bot>` or
-  `/machinist` would avoid that, at the cost of something a person must remember. Start
-  with any comment, and revisit after use.
+- **Any comment, not only a mention.** Decided 2026-12-20. Any comment from a listed
+  reviewer runs the job, like issue replies, so a "thanks" runs it too. Requiring `@<bot>`
+  or `/machinist` would avoid that, at the cost of something a person must remember.
+  Revisit after use.

@@ -258,7 +258,8 @@ func shouldCommentGate(comments []forge.Comment, nextComment, head string) bool 
 	if short := shortSHA(head); short != "" {
 		return !strings.Contains(latestBody, fmt.Sprintf("- **Commit:** `%s`", short))
 	}
-	return latestBody != strings.ReplaceAll(strings.TrimSpace(nextComment), "\r\n", "\n")
+	// The posted comment ends with the marker, and nextComment does not yet.
+	return latestBody != strings.ReplaceAll(strings.TrimSpace(forge.Mark(nextComment)), "\r\n", "\n")
 }
 
 // GateLabel returns the label name, hex color (without #), and short

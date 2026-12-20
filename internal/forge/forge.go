@@ -7,6 +7,8 @@ package forge
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -51,7 +53,71 @@ type Forge interface {
 	OpenPR(ctx context.Context, repository string, pr NewPR) (int, error)
 	// EditPR replaces a pull request's title and body.
 	EditPR(ctx context.Context, repository string, number int, title, body string) error
+	// Feedback lists what people said on a pull request at or after since,
+	// oldest first: conversation comments, reviews that request changes or
+	// comment, and those reviews' inline comments. It leaves out approving,
+	// dismissed and pending reviews with the inline comments submitted with
+	// them, conversation comments the forge reports hidden, Machinist's own
+	// marked comments and empty text. A later reply in an inline thread counts,
+	// whatever review it hangs from. since counts from its whole second,
+	// because forges keep whole seconds. A zero since lists it all.
+	Feedback(ctx context.Context, repository string, number int, since time.Time) ([]Feedback, error)
 }
+
+// FeedbackKind is where on a pull request a piece of feedback was left.
+type FeedbackKind string
+
+const (
+	// FeedbackComment is a comment on the pull request's conversation.
+	FeedbackComment FeedbackKind = "comment"
+	// FeedbackReview is the text of a submitted review.
+	FeedbackReview FeedbackKind = "review"
+	// FeedbackInline is a review's comment on a line of the diff.
+	FeedbackInline FeedbackKind = "inline"
+)
+
+// Feedback is one thing a person said on a pull request.
+type Feedback struct {
+	// ID is unique among a pull request's feedback of every kind.
+	ID    string
+	Kind  FeedbackKind
+	Login string
+	Body  string
+	// Path and Line are the file and line of an inline comment. Line is
+	// zero when the forge does not report it.
+	Path string
+	Line int
+	// At is when the feedback was left. An inline comment counts from when
+	// its review was submitted, if that is later.
+	At time.Time
+}
+
+// SortFeedback puts feedback in order of when it was left, keeping the order
+// of feedback left at the same time.
+func SortFeedback(feedback []Feedback) []Feedback {
+	slices.SortStableFunc(feedback, func(a, b Feedback) int { return a.At.Compare(b.At) })
+	return feedback
+}
+
+// Marker ends every comment Machinist posts, so that reading comments back
+// tells its own from people's. It is an HTML comment, which forges keep
+// and do not show.
+const Marker = "<!-- machinist -->"
+
+// Mark ends body with Marker, once.
+func Mark(body string) string {
+	if Marked(body) {
+		return body
+	}
+	return strings.TrimRight(body, "\n") + "\n\n" + Marker
+}
+
+// Marked says whether body is a comment Machinist posted.
+func Marked(body string) bool { return strings.Contains(body, Marker) }
+
+// Said says whether a comment's text is feedback from a person: not empty,
+// and not one of Machinist's own.
+func Said(body string) bool { return strings.TrimSpace(body) != "" && !Marked(body) }
 
 // Comment is one comment on a pull request.
 type Comment struct {

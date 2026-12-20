@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/owainlewis/machinist/internal/forge"
 	"github.com/owainlewis/machinist/internal/githubauth"
 )
 
@@ -28,11 +29,6 @@ const (
 	maxGitHubAnswer        = 4 << 20
 	defaultGitHubLabel     = "machinist"
 
-	// githubCommentMarker is an invisible HTML comment appended to every
-	// comment Machinist posts on GitHub Issues so Replies never treats
-	// Machinist's own status comments as human follow-ups, even when GH_TOKEN
-	// belongs to an allowed user.
-	githubCommentMarker = "<!-- machinist -->"
 	githubStartComment  = "Machinist started a job for this issue. It will comment here with the pull request, or with what it found if no change is needed."
 	githubFinishComment = "Machinist's pull request was merged. Closing this issue."
 )
@@ -348,7 +344,7 @@ func (g *GitHubIssues) Replies(ctx context.Context, since, until time.Time) ([]R
 				if comment.User == nil || comment.User.Login == "" || strings.TrimSpace(comment.Body) == "" {
 					continue
 				}
-				if strings.Contains(comment.Body, githubCommentMarker) {
+				if forge.Marked(comment.Body) {
 					continue
 				}
 				number, ok := issueNumberFromURL(comment.IssueURL)
@@ -387,19 +383,12 @@ func (g *GitHubIssues) Comment(ctx context.Context, issue, body string) error {
 	if err != nil {
 		return err
 	}
-	text := markComment(body)
+	// The marker tells Replies Machinist's own comments from people's, even
+	// when GH_TOKEN belongs to an allowed user.
+	text := forge.Mark(body)
 	endpoint := fmt.Sprintf("%s/repos/%s/issues/%d/comments", g.endpoint(), repo, number)
 	_, err = g.doJSON(ctx, repo, http.MethodPost, endpoint, map[string]string{"body": text}, nil)
 	return err
-}
-
-// markComment ends body with the marker that tells Machinist's own comments
-// from people's replies.
-func markComment(body string) string {
-	if strings.Contains(body, githubCommentMarker) {
-		return body
-	}
-	return strings.TrimRight(body, "\n") + "\n\n" + githubCommentMarker
 }
 
 // Return removes the optional in-progress label and comments on the issue when
