@@ -533,7 +533,7 @@ An agent file says which harness runs it, which model to ask for, and what to te
 
 ```markdown
 ---
-harness: codex        # agy, claude, codex or pi (optional when factory.yaml sets agent_defaults.harness)
+harness: codex        # agy, claude, codex, copilot or pi (optional when factory.yaml sets agent_defaults.harness)
 model: gpt-5-codex    # optional; inherits agent_defaults.model for the same harness, or the harness's default
 command: /opt/codex   # optional; the program to run, if it is not on PATH
 ---
@@ -555,6 +555,7 @@ tokens and cost the harness reports. The step fails when the agent exits non-zer
 | --- | --- |
 | `claude` | `claude --print --output-format stream-json` with the system prompt appended to Claude Code's own |
 | `codex` | `codex exec --json`, with the system prompt first in the message, since Codex takes no separate one |
+| `copilot` | GitHub's Copilot CLI: `copilot --output-format json --no-ask-user --allow-all-tools --no-auto-update`, with the system prompt first in the message, since Copilot takes no separate one. Needs `COPILOT_GITHUB_TOKEN` in the runner's `env:` — a fine-grained personal access token with the Copilot Requests permission; classic `ghp_` tokens do not work. Reports tokens and cost in AI credits when its usage events arrive |
 | `pi` | `pi --print --mode json --no-session` with the system prompt appended to Pi's own |
 | `agy` | Google's Antigravity CLI: `agy --print <prompt> --output-format stream-json --dangerously-skip-permissions`, with the system prompt first in the prompt, since agy takes no separate one. Gemini models such as `gemini-4-neon-high`. agy reports tokens but no cost |
 
@@ -803,7 +804,7 @@ timezone: UTC
 repo: owner/name
 base_branch: develop      # optional; defaults to the repository's default branch
 pipeline: default         # legacy alias: preset
-harness: codex            # optional; agy, claude, codex or pi
+harness: codex            # optional; agy, claude, codex, copilot or pi
 model: gpt-5-codex        # optional
 runs_on: [linux, gpu]     # optional; overrides the pipeline's runs_on
 vars:                     # optional; pipeline input values (validated against pipeline inputs)

@@ -131,7 +131,7 @@ var mcpTools = []mcpTool{
 				"pipeline":    map[string]any{"type": "string", "description": "Optional factory pipeline name for a custom job (defaults to the configured default pipeline)."},
 				"preset":      map[string]any{"type": "string", "description": "Legacy alias for pipeline."},
 				"vars":        map[string]any{"type": "object", "description": "Optional pipeline input values for a custom job (string key-value map).", "additionalProperties": map[string]any{"type": "string"}},
-				"harness":     map[string]any{"type": "string", "description": "Optional agent harness override (agy, claude, codex, or pi)."},
+				"harness":     map[string]any{"type": "string", "description": "Optional agent harness override (agy, claude, codex, copilot, or pi)."},
 				"model":       map[string]any{"type": "string", "description": "Optional model override."},
 				"key":         map[string]any{"type": "string", "description": "Optional idempotency key (at most 200 bytes) for a custom job. Reusing the same key returns the existing job."},
 			},

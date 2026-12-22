@@ -304,6 +304,49 @@ printf '{"type":"result","num_turns":1,"total_cost_usd":0.42,"usage":{"input_tok
 	}
 }
 
+// A copilot step without COPILOT_GITHUB_TOKEN fails before the CLI starts, so
+// it can never send the run's GH_TOKEN to the Copilot API.
+func TestCopilotAgentNeedsItsToken(t *testing.T) {
+	control := t.TempDir()
+	logFile := filepath.Join(t.TempDir(), "invocations.log")
+	if err := os.Mkdir(filepath.Join(control, "agents"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for path, body := range map[string]string{
+		"agents/build.md": "---\nharness: copilot\n---\nBuild it.\n",
+		"prompt.md":       "Build it.",
+	} {
+		if err := os.WriteFile(filepath.Join(control, path), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fake := "#!/bin/sh\necho ran >> " + logFile + "\nprintf '{\"type\":\"result\",\"exitCode\":0,\"usage\":{\"premiumRequests\":1,\"sessionDurationMs\":1000}}\\n'\n"
+	if err := os.WriteFile(filepath.Join(control, "copilot"), []byte(fake), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", control)
+	t.Setenv("MACHINIST_DIR", control)
+	t.Setenv("MACHINIST_HARNESS", "")
+	t.Setenv("MACHINIST_MODEL", "")
+	t.Setenv("COPILOT_GITHUB_TOKEN", "")
+	var stdout, stderr bytes.Buffer
+	if code := Execute(t.Context(), []string{"agent", "build"}, strings.NewReader(""), &stdout, &stderr, "test"); code == 0 || !strings.Contains(stderr.String(), "COPILOT_GITHUB_TOKEN") {
+		t.Fatalf("code = %d, stderr = %q", code, stderr.String())
+	}
+	if _, err := os.Stat(logFile); err == nil {
+		t.Fatal("copilot ran without COPILOT_GITHUB_TOKEN")
+	}
+	t.Setenv("COPILOT_GITHUB_TOKEN", "github_pat_test")
+	stdout.Reset()
+	stderr.Reset()
+	if code := Execute(t.Context(), []string{"agent", "build"}, strings.NewReader(""), &stdout, &stderr, "test"); code != 0 {
+		t.Fatalf("code = %d, stderr = %s", code, stderr.String())
+	}
+	if _, err := os.ReadFile(logFile); err != nil {
+		t.Fatalf("copilot did not run: %v", err)
+	}
+}
+
 func TestClaudeBackgroundWait(t *testing.T) {
 	const key = "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"
 	control := t.TempDir()

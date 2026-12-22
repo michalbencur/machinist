@@ -61,6 +61,12 @@ test("retryPrefill maps a failed job onto the form", () => {
   });
 });
 
+test("retryPrefill keeps a copilot harness override", () => {
+  const copilot = { ...detail, ticket: { ...detail.ticket, harness: "copilot" } };
+  const filled = retryPrefill(copilot, { repositories: ["example/app"], pipelines: [{ name: "ship" }] });
+  assert.equal(filled.harness, "copilot");
+});
+
 test("retryPrefill leaves out what the form no longer offers and unset fields", () => {
   const bare = { ticket: { id: "t_2", state: "failed", repo: "gone/repo", agent: "old", harness: "retired-harness" }, entries: [], runs: [] };
   const filled = retryPrefill(bare, { repositories: ["example/app"], pipelines: [{ name: "ship" }] });

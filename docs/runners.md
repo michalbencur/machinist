@@ -211,8 +211,9 @@ them: `machinist kubernetes install --print --config runner.yaml > runner-namesp
 The cluster still needs the `gvisor` RuntimeClass.
 
 Kubernetes runners have no `login` option. To allow more hosts, such as a private package
-registry or a [Gitea](gitea.md) server, add them to `allowed_hosts` and run `kubernetes install`
-again. The proxy reaches them on port 443 only, and only at public addresses. For a server
+registry, a [Gitea](gitea.md) server, or a GitHub Enterprise Cloud data-residency host and
+its Copilot endpoint for a `copilot` step, add them to `allowed_hosts` and run
+`kubernetes install` again. The proxy reaches them on port 443 only, and only at public addresses. For a server
 with a private address, also list its address in `private_networks`. Each entry is one narrow
 range in a private range (/24 or narrower for IPv4, /64 or narrower for IPv6), every job can reach it, and only the proxy is
 let through to it.

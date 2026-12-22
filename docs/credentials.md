@@ -44,6 +44,7 @@ their job Secret, so this local token check does not apply to them.
 | Anthropic API key, `ANTHROPIC_API_KEY` | Yes | Yes | Billed to the key owner |
 | Bedrock, Google Cloud or Foundry variables | Yes | Yes | Billed through the provider |
 | OpenAI API key, `OPENAI_API_KEY` | Yes | Yes | A Codex step runs `codex login --with-api-key` itself |
+| Copilot PAT, `COPILOT_GITHUB_TOKEN` | Yes | Yes | A fine-grained personal access token with the Copilot Requests permission; classic `ghp_` tokens are not supported. On GitHub Enterprise Cloud with data residency, also set `GH_HOST` to the instance host |
 | Claude login, `login: true` | No | Yes | Local runners only |
 | Claude `setup-token`, `CLAUDE_CODE_OAUTH_TOKEN` | No | Yes | Local or Kubernetes |
 | ChatGPT login, `login: true` | No | Yes | Local runners only, with `slots: 1` |
