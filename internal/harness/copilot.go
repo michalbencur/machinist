@@ -17,10 +17,12 @@ type Copilot struct{}
 func (Copilot) Name() string { return "copilot" }
 
 func (Copilot) Command(request Request) ([]string, string) {
-	// --no-ask-user keeps the run headless, --allow-all-tools matches the
-	// other harnesses' blanket permissions, and --no-auto-update keeps an
-	// immutable runner image from fetching a new CLI mid-step.
-	args := []string{"copilot", "--output-format", "json", "--no-ask-user", "--allow-all-tools", "--no-auto-update"}
+	// --no-ask-user keeps the run headless. The three --allow-all flags match
+	// the other harnesses' blanket permissions: Copilot checks tools, file
+	// paths and URLs separately, and the control directory lies outside the
+	// workspace. --no-auto-update keeps an immutable runner image from
+	// fetching a new CLI mid-step.
+	args := []string{"copilot", "--output-format", "json", "--no-ask-user", "--allow-all-tools", "--allow-all-paths", "--allow-all-urls", "--no-auto-update"}
 	if request.Model != "" {
 		args = append(args, "--model", request.Model)
 	}

@@ -53,7 +53,7 @@ overrides, `docker.harnesses` validation, and local runner `PATH` detection
 (`harness.Installed` looks for a program named `copilot`).
 
 ```text
-copilot --output-format json --no-ask-user --allow-all-tools --no-auto-update [--model <model>]
+copilot --output-format json --no-ask-user --allow-all-tools --allow-all-paths --allow-all-urls --no-auto-update [--model <model>]
 ```
 
 The prompt arrives on **standard input** (piped input is the CLI's stdin path;
@@ -67,7 +67,7 @@ Flag rationale:
 | --- | --- |
 | `--output-format json` | JSONL events on stdout, the machine stream the formatter reads |
 | `--no-ask-user` | Machinist steps are headless; the agent must not pause for answers |
-| `--allow-all-tools` | Matches `--dangerously-skip-permissions` (claude) and `--dangerously-bypass-approvals-and-sandbox` (codex); the sandbox or host is the boundary |
+| `--allow-all-tools`, `--allow-all-paths`, `--allow-all-urls` | Together match `--dangerously-skip-permissions` (claude) and `--dangerously-bypass-approvals-and-sandbox` (codex); the sandbox or host is the boundary. Copilot checks paths and URLs apart from tools, and the control directory (`/work/control`) is outside the workspace, so `--allow-all-tools` alone blocks `review.json` and `merge-gate.json` |
 | `--no-auto-update` | Runner images are immutable; a step must not fetch a new CLI |
 
 `--trust-folder` is deliberately **not** used: it loads hooks and MCP servers from
@@ -136,7 +136,8 @@ configuration: these are plain runner `env:` entries.
   `docker.harnesses` as today. `HOME` must be writable for `~/.copilot` session
   state.
 - **Kubernetes:** the gVisor image likewise ships the CLI. The egress proxy
-  defaults already allow `api.githubcopilot.com` and
+  defaults allow `api.githubcopilot.com` and the per-plan endpoints
+  `api.individual.githubcopilot.com`, `api.business.githubcopilot.com` and
   `api.enterprise.githubcopilot.com`; a data-residency tenant adds its
   enterprise host and its `copilot-api.<subdomain>.ghe.com` endpoint to
   `allowed_hosts`. `/home/agent` is already writable.
@@ -158,8 +159,8 @@ won for Machinist:
 The SDK's real advantages (a documented typed protocol, an appendable system
 message, explicit-token auth with ambient discovery disabled) are recorded here on
 purpose: if the CLI's undocumented JSONL schema ever breaks formatters, swapping
-the `copilot` harness engine to the Go SDK is contained to `internal/harness`
-and the runner env plumbing. Tests pin the current schema either way.
+the `copilot` harness engine to the Go SDK means a second execution path in
+`machinist agent` beside `harness.Run`, not only a change in `internal/harness`. Tests pin the current schema either way.
 
 ### GitHub Enterprise Server (slice 2)
 
@@ -178,6 +179,11 @@ air-gapped setups and instance-admin prerequisites are a distinct risk.
   README supported harnesses, `TERMINOLOGY.md`, runner setup notes for
   `COPILOT_GITHUB_TOKEN` / `GH_HOST`, k8s egress domains), MCP harness list in
   `internal/controlplane/mcp_http.go`.
+- [ ] **1a. Live check.** Run the command above against a real Copilot CLI 1.0.x
+  with a real token: confirm that stdin without `-p` runs headless (no TUI, no
+  folder-trust prompt), that `--output-format json` applies in that mode, and
+  that a review agent can write `review.json` to the control directory. Record
+  the CLI version here and refresh the recorded JSONL fixture from the capture.
 - [ ] **2. GHES offline mode.** Preflight accepts the
   `COPILOT_PROVIDER_GHES_*` + `COPILOT_OFFLINE` trio, tests, docs for the admin
   prerequisite. Depends on slice 1.

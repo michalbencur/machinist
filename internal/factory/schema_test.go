@@ -6,9 +6,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/owainlewis/machinist/internal/harness"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -622,4 +624,26 @@ func matchSchemaPattern(pattern, s string) bool {
 		return s != "repo" && regexp.MustCompile(`^[a-z][a-z0-9_]*$`).MatchString(s)
 	}
 	return regexp.MustCompile(pattern).MatchString(s)
+}
+
+// TestFactoryV1JSONSchemaHarnessesMatchRegistry keeps the schema's harness
+// enum in step with the harnesses Machinist registers.
+func TestFactoryV1JSONSchemaHarnessesMatchRegistry(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "schemas", "factory.v1.schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema struct {
+		Defs struct {
+			Harness struct {
+				Enum []string `json:"enum"`
+			} `json:"harness"`
+		} `json:"$defs"`
+	}
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := schema.Defs.Harness.Enum, harness.Names(); !slices.Equal(got, want) {
+		t.Fatalf("schema harness enum = %v, registry = %v", got, want)
+	}
 }

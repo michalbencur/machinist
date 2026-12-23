@@ -328,13 +328,18 @@ func TestCopilotAgentNeedsItsToken(t *testing.T) {
 	t.Setenv("MACHINIST_DIR", control)
 	t.Setenv("MACHINIST_HARNESS", "")
 	t.Setenv("MACHINIST_MODEL", "")
-	t.Setenv("COPILOT_GITHUB_TOKEN", "")
 	var stdout, stderr bytes.Buffer
-	if code := Execute(t.Context(), []string{"agent", "build"}, strings.NewReader(""), &stdout, &stderr, "test"); code == 0 || !strings.Contains(stderr.String(), "COPILOT_GITHUB_TOKEN") {
-		t.Fatalf("code = %d, stderr = %q", code, stderr.String())
-	}
-	if _, err := os.Stat(logFile); err == nil {
-		t.Fatal("copilot ran without COPILOT_GITHUB_TOKEN")
+	// A blank token counts as missing: Copilot would skip it for GH_TOKEN.
+	for _, token := range []string{"", " \n"} {
+		t.Setenv("COPILOT_GITHUB_TOKEN", token)
+		stdout.Reset()
+		stderr.Reset()
+		if code := Execute(t.Context(), []string{"agent", "build"}, strings.NewReader(""), &stdout, &stderr, "test"); code == 0 || !strings.Contains(stderr.String(), "COPILOT_GITHUB_TOKEN") {
+			t.Fatalf("token %q: code = %d, stderr = %q", token, code, stderr.String())
+		}
+		if _, err := os.Stat(logFile); err == nil {
+			t.Fatalf("copilot ran with COPILOT_GITHUB_TOKEN = %q", token)
+		}
 	}
 	t.Setenv("COPILOT_GITHUB_TOKEN", "github_pat_test")
 	stdout.Reset()

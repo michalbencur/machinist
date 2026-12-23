@@ -36,8 +36,8 @@ func newAgentCommand(options *commandOptions) *cobra.Command {
 			// Copilot reads COPILOT_GITHUB_TOKEN before the run's GH_TOKEN.
 			// Fail before starting it so a step never sends the repository's
 			// GitHub token to the Copilot API.
-			if agent.Harness == "copilot" && os.Getenv("COPILOT_GITHUB_TOKEN") == "" {
-				return errors.New("copilot: set COPILOT_GITHUB_TOKEN in the runner's env: to a fine-grained personal access token with the Copilot Requests permission (classic ghp_ tokens are not supported). Without it Copilot would try the run's GH_TOKEN, which is scoped to the repository and cannot make Copilot requests")
+			if agent.Harness == "copilot" && strings.TrimSpace(os.Getenv("COPILOT_GITHUB_TOKEN")) == "" {
+				return errors.New("copilot: set COPILOT_GITHUB_TOKEN in the runner's env: to a fine-grained personal access token with the Copilot Requests permission (classic ghp_ tokens are not supported). Without it Copilot would try the run's GH_TOKEN, which is scoped to the repository and cannot make Copilot requests. Stored copilot login credentials are not used for headless runs")
 			}
 			argv, stdin := agent.Command(system, task)
 			usagePath := filepath.Join(control, harness.UsageFile)
