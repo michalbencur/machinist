@@ -53,11 +53,13 @@ overrides, `docker.harnesses` validation, and local runner `PATH` detection
 (`harness.Installed` looks for a program named `copilot`).
 
 ```text
-copilot --output-format json --no-ask-user --allow-all-tools --allow-all-paths --allow-all-urls --no-auto-update [--model <model>]
+copilot --output-format json --no-ask-user --allow-all-tools --allow-all-paths --allow-all-urls --secret-env-vars=COPILOT_GITHUB_TOKEN --no-auto-update [--model <model>]
 ```
 
-The prompt arrives on **standard input** (piped input is the CLI's stdin path;
-`-p` is not used because it suppresses stdin). Like Codex and agy, the CLI takes
+The prompt arrives on **standard input**: with stdin piped and no `-p`, CLI
+1.0.129 runs one non-interactive session and exits (verified live: no TUI, no
+folder-trust prompt, exit code 0). `-p` is not used: it puts the prompt in argv,
+where its size is limited, and makes piped stdin mere context. Like Codex and agy, the CLI takes
 no inline system prompt, so the agent's instructions are prepended to the message:
 `System + "\n\n# The task\n\n" + Prompt`.
 
@@ -67,7 +69,8 @@ Flag rationale:
 | --- | --- |
 | `--output-format json` | JSONL events on stdout, the machine stream the formatter reads |
 | `--no-ask-user` | Machinist steps are headless; the agent must not pause for answers |
-| `--allow-all-tools`, `--allow-all-paths`, `--allow-all-urls` | Together match `--dangerously-skip-permissions` (claude) and `--dangerously-bypass-approvals-and-sandbox` (codex); the sandbox or host is the boundary. Copilot checks paths and URLs apart from tools, and the control directory (`/work/control`) is outside the workspace, so `--allow-all-tools` alone blocks `review.json` and `merge-gate.json` |
+| `--allow-all-tools`, `--allow-all-paths`, `--allow-all-urls` | Together match `--dangerously-skip-permissions` (claude) and `--dangerously-bypass-approvals-and-sandbox` (codex); the sandbox or host is the boundary. Copilot checks paths and URLs apart from tools. In 1.0.129 `--allow-all-tools` alone already let `apply_patch` write `review.json` in a control directory outside the workspace; the other two keep a later CLI's path or URL check from stopping a headless step |
+| `--secret-env-vars=COPILOT_GITHUB_TOKEN` | Removes the token from the agent's shell and MCP server environments and masks it in the JSON stream (verified live: the shell saw it empty). `run:` steps still see it |
 | `--no-auto-update` | Runner images are immutable; a step must not fetch a new CLI |
 
 `--trust-folder` is deliberately **not** used: it loads hooks and MCP servers from
@@ -75,32 +78,42 @@ the repository, which is untrusted input.
 
 ### Stream format
 
-The CLI's JSONL record schema is not officially published, so the formatter follows
-the existing contract: known event types become lines, everything else passes
-through unchanged (`eachLine`). Envelope: `{type, data, id, timestamp}`. Known
-types (observed in CLI 1.0.x captures):
+The CLI's JSONL record schema is not officially published. Unlike the other
+harnesses, the formatter **drops** event types it does not know instead of passing
+them through: a live CLI 1.0.129 run of a small review wrote 636 lines of 30
+types, over 550 of them deltas (`assistant.reasoning_delta`,
+`assistant.tool_call_delta`, …) and status changes, which made the job log
+unreadable. An event is a JSON object with a dotted `type` and a `timestamp`, or
+the terminal `result`; any other line still passes through (`eachLine`). The
+recorded run is `internal/harness/testdata/copilot-1.0.129.jsonl`. Known types:
 
 | Event | Line |
 | --- | --- |
 | `session.start` | `Copilot started` (model when `selectedModel` is present) |
-| `session.model_change` | `Model switched to <newModel>` |
+| `session.model_change` | `Model switched to <newModel>`, except the startup `auto` |
 | `assistant.message` | the text; `data.model` records the model |
 | `assistant.reasoning` | skipped |
-| `tool.execution_start` | `▸ ` action line from `toolName` and `arguments` (shell command, file path, search pattern), reusing `action`-style mapping |
+| `tool.execution_start` | `▸ ` action line from `toolName` and `arguments`: `bash` → the command, `view` → the path, `apply_patch` (whose `arguments` is a patch string, not an object) → the first `Add`/`Update`/`Delete File` header, `rg`/`glob` → the pattern |
 | `tool.execution_complete` | `  failed: …` when `success` is false |
+| `session.usage_checkpoint` | skipped; `totalNanoAiu` is the session's running bill |
 | `session.error`, `error` | `Error: <message>` |
 | `result` (terminal, top-level fields) | `Finished in <sessionDurationMs>, <premiumRequests> premium requests` |
 
-Usage, following the same care as the other harnesses:
+Usage, following the same care as the other harnesses. CLI 1.0.129 writes **no
+input token counts** to the stream: only `assistant.message` `outputTokens` and
+`session.usage_checkpoint` `totalNanoAiu`. So for that CLI the recorded tokens
+are output tokens only, and the cost is known.
 
-- Prefer `session.usage_record` / `assistant.usage` buckets (`inputTokens`
+- Cost: the last `session.usage_checkpoint` `totalNanoAiu`, when present, is the
+  session's whole bill and wins over per-call rows.
+- Prefer `session.usage_record` / `assistant.usage` buckets when a CLI writes them (`inputTokens`
   inclusive of cache, `outputTokens` inclusive of reasoning, `cacheReadTokens`,
   `cacheWriteTokens`). These name the same model call as each other; take the
   largest, never the sum.
-- Cost: `copilotUsage.totalNanoAiu / 1e9` USD (10⁹ nano AI units = one AI credit =
-  $0.01). When no AI-unit report arrives, set `CostUnknown` like Codex.
-- Fallback when no usage event arrives at all: sum `assistant.message`
-  `data.outputTokens` (output only) and set `CostUnknown`.
+- Price: 10⁹ nano AI units = one AI credit = $0.01, so USD = nano AIU / 10¹¹. When
+  no AI-unit report arrives, set `CostUnknown` like Codex.
+- Tokens fall back to the sum of `assistant.message` `data.outputTokens` (output
+  only) when no per-call row arrives.
 - The terminal `result.usage` carries `premiumRequests` and durations but no
   tokens; it never feeds the token count.
 
@@ -119,6 +132,13 @@ a `copilot` step with no `COPILOT_GITHUB_TOKEN` exits with
 `GH_TOKEN` is **not** stripped from the child environment: the agent's shell needs
 it for `git` and `gh`. The preflight is enough because a set
 `COPILOT_GITHUB_TOKEN` outranks it.
+
+A token that GitHub rejects does **not** fail the run in CLI 1.0.129 (verified
+live with a bogus `COPILOT_GITHUB_TOKEN` and no other credential): the CLI logs
+`Failed to fetch PAT user login (401)` to `~/.copilot/logs`, writes nothing about
+it to the JSON stream, answers anyway and exits 0. Machinist cannot see this, so
+a mistyped token shows up as a working step on the wrong account or plan. Check a
+new token by hand once (`copilot` interactive shows the signed-in user).
 
 Stored interactive credentials (`copilot login`, the `login: true` runner
 pattern) are not supported for headless runs: the runner `env:` allowlist stays
@@ -179,11 +199,13 @@ air-gapped setups and instance-admin prerequisites are a distinct risk.
   README supported harnesses, `TERMINOLOGY.md`, runner setup notes for
   `COPILOT_GITHUB_TOKEN` / `GH_HOST`, k8s egress domains), MCP harness list in
   `internal/controlplane/mcp_http.go`.
-- [ ] **1a. Live check.** Run the command above against a real Copilot CLI 1.0.x
-  with a real token: confirm that stdin without `-p` runs headless (no TUI, no
-  folder-trust prompt), that `--output-format json` applies in that mode, and
-  that a review agent can write `review.json` to the control directory. Record
-  the CLI version here and refresh the recorded JSONL fixture from the capture.
+- [x] **1a. Live check** against Copilot CLI **1.0.129** with a real token
+  (2026-12-24): stdin without `-p` runs headless and exits 0, `--output-format
+  json` applies, and a review agent wrote `review.json` to a control directory
+  beside the workspace. The capture replaced the hand-written fixture and
+  changed the formatter: unknown events dropped, real tool names, `apply_patch`
+  string arguments, cost from `session.usage_checkpoint`. It also showed that a
+  rejected token does not fail the run (see Authentication).
 - [ ] **2. GHES offline mode.** Preflight accepts the
   `COPILOT_PROVIDER_GHES_*` + `COPILOT_OFFLINE` trio, tests, docs for the admin
   prerequisite. Depends on slice 1.

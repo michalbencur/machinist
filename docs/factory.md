@@ -555,7 +555,7 @@ tokens and cost the harness reports. The step fails when the agent exits non-zer
 | --- | --- |
 | `claude` | `claude --print --output-format stream-json` with the system prompt appended to Claude Code's own |
 | `codex` | `codex exec --json`, with the system prompt first in the message, since Codex takes no separate one |
-| `copilot` | GitHub's Copilot CLI: `copilot --output-format json --no-ask-user --allow-all-tools --allow-all-paths --allow-all-urls --no-auto-update`, with the system prompt first in the message, since Copilot takes no separate one. Needs `COPILOT_GITHUB_TOKEN` in the runner's `env:` — a fine-grained personal access token with the Copilot Requests permission; classic `ghp_` tokens do not work. Reports tokens and cost in AI credits when its usage events arrive |
+| `copilot` | GitHub's Copilot CLI: `copilot --output-format json --no-ask-user --allow-all-tools --allow-all-paths --allow-all-urls --secret-env-vars=COPILOT_GITHUB_TOKEN --no-auto-update`, with the system prompt first in the message, since Copilot takes no separate one. Needs `COPILOT_GITHUB_TOKEN` in the runner's `env:` — a fine-grained personal access token with the Copilot Requests permission; classic `ghp_` tokens do not work. Reports cost from its AI credits; CLI 1.0.129 reports only output tokens, so the token count is output only |
 | `pi` | `pi --print --mode json --no-session` with the system prompt appended to Pi's own |
 | `agy` | Google's Antigravity CLI: `agy --print <prompt> --output-format stream-json --dangerously-skip-permissions`, with the system prompt first in the prompt, since agy takes no separate one. Gemini models such as `gemini-4-neon-high`. agy reports tokens but no cost |
 

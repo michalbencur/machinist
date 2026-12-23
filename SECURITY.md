@@ -38,10 +38,10 @@ reads it.
 **Steps can read their credentials.** Every step can read `GH_TOKEN` and every variable
 in the runner's `env`. Use dedicated service accounts with narrow scopes and provider spend limits. Every
 `GH_TOKEN` should be fine-grained, limited to connected repositories, without admin rights,
-and belong to the bot. A Copilot step's `COPILOT_GITHUB_TOKEN` is a personal access token
-that the agent's shell and every `run:` step can read like any other `env` value: give it the
-Copilot Requests permission and nothing else, so a leak spends Copilot credits but reaches no
-repository.
+and belong to the bot. A Copilot step's `COPILOT_GITHUB_TOKEN` is a personal access token.
+The harness hides it from the agent's shell (`--secret-env-vars`), but every `run:` step can read
+it like any other `env` value: give it the Copilot Requests permission and nothing else, so a leak
+spends Copilot credits but reaches no repository.
 
 **One token reaches many repositories.** A prompt injection in one repository can reach any
 other repository the token covers. Run one deployment per trust domain. A

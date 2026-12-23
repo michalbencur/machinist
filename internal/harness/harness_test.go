@@ -51,7 +51,7 @@ func TestEachHarnessBuildsItsCommand(t *testing.T) {
 	}{
 		{Claude{}, []string{"claude", "--print", "--verbose", "--output-format", "stream-json", "--dangerously-skip-permissions", "--append-system-prompt", "Rules.", "--model", "m"}, "Fix it."},
 		{Codex{}, []string{"codex", "exec", "--json", "--skip-git-repo-check", "--dangerously-bypass-approvals-and-sandbox", "--model", "m", "-"}, "Rules.\n\n# The task\n\nFix it."},
-		{Copilot{}, []string{"copilot", "--output-format", "json", "--no-ask-user", "--allow-all-tools", "--allow-all-paths", "--allow-all-urls", "--no-auto-update", "--model", "m"}, "Rules.\n\n# The task\n\nFix it."},
+		{Copilot{}, []string{"copilot", "--output-format", "json", "--no-ask-user", "--allow-all-tools", "--allow-all-paths", "--allow-all-urls", "--secret-env-vars=COPILOT_GITHUB_TOKEN", "--no-auto-update", "--model", "m"}, "Rules.\n\n# The task\n\nFix it."},
 		{Pi{}, []string{"pi", "--print", "--mode", "json", "--no-session", "--append-system-prompt", "Rules.", "--model", "m", "--", "Fix it."}, ""},
 		{Agy{}, []string{"agy", "--print", "Rules.\n\n# The task\n\nFix it.", "--output-format", "stream-json", "--dangerously-skip-permissions", "--model", "m"}, ""},
 	} {

@@ -19,42 +19,45 @@ func (Copilot) Name() string { return "copilot" }
 func (Copilot) Command(request Request) ([]string, string) {
 	// --no-ask-user keeps the run headless. The three --allow-all flags match
 	// the other harnesses' blanket permissions: Copilot checks tools, file
-	// paths and URLs separately, and the control directory lies outside the
-	// workspace. --no-auto-update keeps an immutable runner image from
-	// fetching a new CLI mid-step.
-	args := []string{"copilot", "--output-format", "json", "--no-ask-user", "--allow-all-tools", "--allow-all-paths", "--allow-all-urls", "--no-auto-update"}
+	// paths and URLs separately. --secret-env-vars keeps the Copilot token out
+	// of the agent's shell. --no-auto-update keeps an immutable runner image
+	// from fetching a new CLI mid-step.
+	args := []string{"copilot", "--output-format", "json", "--no-ask-user", "--allow-all-tools", "--allow-all-paths", "--allow-all-urls", "--secret-env-vars=COPILOT_GITHUB_TOKEN", "--no-auto-update"}
 	if request.Model != "" {
 		args = append(args, "--model", request.Model)
 	}
 	return args, request.System + "\n\n# The task\n\n" + request.Prompt
 }
 
-// copilotEvents are the event types the Copilot CLI's JSONL stream writes.
-// GitHub publishes no schema for this stream, so any other line passes
-// through unchanged.
-var copilotEvents = map[string]bool{
-	"session.start": true, "session.model_change": true, "session.error": true,
-	"user.message": true, "system.message": true,
-	"assistant.message": true, "assistant.reasoning": true,
-	"tool.execution_start": true, "tool.execution_complete": true,
-	"session.usage_record": true, "assistant.usage": true,
-	"result": true,
+// isCopilotEvent reports whether a parsed line is one of the CLI's own
+// events. GitHub publishes no schema for this stream, and a 1.0.x run writes
+// dozens of event types, most of them deltas and status changes (CLI 1.0.129
+// wrote 30 kinds and over 600 lines for a two-file review). The envelope is
+// stable: a dotted type and a timestamp, or the terminal result record. The
+// formatter turns the events it knows into lines and drops the rest, so the
+// log stays readable; any line that is not an event passes through.
+func isCopilotEvent(e copilotEvent) bool {
+	return e.Type == "result" || (strings.Contains(e.Type, ".") && e.Timestamp != "")
 }
 
 type copilotEvent struct {
-	Type string `json:"type"`
-	Data struct {
-		SelectedModel string         `json:"selectedModel"`
-		NewModel      string         `json:"newModel"`
-		Model         string         `json:"model"`
-		Content       string         `json:"content"`
-		Message       string         `json:"message"`
-		OutputTokens  int64          `json:"outputTokens"`
-		ToolName      string         `json:"toolName"`
-		ToolCallID    string         `json:"toolCallId"`
-		Arguments     map[string]any `json:"arguments"`
-		Success       *bool          `json:"success"`
-		Usage         *copilotUsage  `json:"usage"`
+	Type      string `json:"type"`
+	Timestamp string `json:"timestamp"`
+	Data      struct {
+		SelectedModel string `json:"selectedModel"`
+		NewModel      string `json:"newModel"`
+		Model         string `json:"model"`
+		Content       string `json:"content"`
+		Message       string `json:"message"`
+		OutputTokens  int64  `json:"outputTokens"`
+		ToolName      string `json:"toolName"`
+		ToolCallID    string `json:"toolCallId"`
+		// Arguments is an object for most tools and a patch string for
+		// apply_patch.
+		Arguments    json.RawMessage `json:"arguments"`
+		Success      *bool           `json:"success"`
+		Usage        *copilotUsage   `json:"usage"`
+		TotalNanoAiu float64         `json:"totalNanoAiu"`
 	} `json:"data"`
 	// The terminal result record keeps its fields at the top level, not in data.
 	ExitCode int `json:"exitCode"`
@@ -137,10 +140,12 @@ func (Copilot) Format(r io.Reader, w io.Writer, cwd string) (*Usage, error) {
 	var model string
 	var calls copilotCalls
 	var messageTokens int64
+	// session.usage_checkpoint carries the session's running bill.
+	var sessionNanoAiu float64
 	tools := map[string]string{}
 	err := eachLine(r, w, cwd, func(line string) ([]string, bool) {
 		var e copilotEvent
-		if !strings.HasPrefix(line, "{") || json.Unmarshal([]byte(line), &e) != nil || !copilotEvents[e.Type] {
+		if !strings.HasPrefix(line, "{") || json.Unmarshal([]byte(line), &e) != nil || !isCopilotEvent(e) {
 			return nil, false
 		}
 		switch e.Type {
@@ -151,7 +156,9 @@ func (Copilot) Format(r io.Reader, w io.Writer, cwd string) (*Usage, error) {
 			}
 			return []string{"Copilot started"}, true
 		case "session.model_change":
-			if e.Data.NewModel != "" {
+			// The CLI starts on "auto"; the model it picks arrives with the
+			// first message.
+			if e.Data.NewModel != "" && e.Data.NewModel != "auto" {
 				model = e.Data.NewModel
 				return []string{"Model switched to " + model}, true
 			}
@@ -187,7 +194,10 @@ func (Copilot) Format(r io.Reader, w io.Writer, cwd string) (*Usage, error) {
 				}
 			}
 			return nil, true
-		case "session.error":
+		case "session.usage_checkpoint":
+			sessionNanoAiu = max(sessionNanoAiu, e.Data.TotalNanoAiu)
+			return nil, true
+		case "session.error", "error":
 			return []string{"Error: " + firstLine(e.Data.Message, 200)}, true
 		case "result":
 			dur := ""
@@ -208,34 +218,61 @@ func (Copilot) Format(r io.Reader, w io.Writer, cwd string) (*Usage, error) {
 	var usage *Usage
 	if tokens, cost, costKnown := calls.total(); tokens > 0 || costKnown {
 		usage = &Usage{Tokens: tokens, Cost: cost, CostUnknown: !costKnown}
-	} else if messageTokens > 0 {
-		// An older CLI reports no usage events at all; the per-message output
-		// tokens are all it gives.
+	} else if messageTokens > 0 || sessionNanoAiu > 0 {
+		// CLI 1.0.129 writes no per-call usage rows: the per-message output
+		// tokens are the only token counts it gives.
 		usage = &Usage{Tokens: messageTokens, CostUnknown: true}
+	}
+	if usage != nil && sessionNanoAiu > 0 {
+		// The session's own running total is the whole bill, priced or not
+		// per call.
+		usage.Cost, usage.CostUnknown = sessionNanoAiu/nanoAiuPerUSD, false
 	}
 	return withModel(usage, model), err
 }
 
 // copilotAction names one tool call in a few words.
 func copilotAction(e copilotEvent, cwd string) string {
+	var arguments map[string]any
+	_ = json.Unmarshal(e.Data.Arguments, &arguments)
 	text := func(key string) string {
-		value, _ := e.Data.Arguments[key].(string)
+		value, _ := arguments[key].(string)
 		return value
 	}
 	path := func() string { return relative(cwd, text("path")) }
 	switch e.Data.ToolName {
-	case "shell":
+	case "bash", "shell":
 		return "Run " + firstLine(text("command"), 160)
+	case "apply_patch":
+		var patch string
+		_ = json.Unmarshal(e.Data.Arguments, &patch)
+		if action := patchAction(patch, cwd); action != "" {
+			return action
+		}
 	case "edit":
 		return "Edit " + path()
 	case "create":
 		return "Write " + path()
 	case "view":
 		return "Read " + path()
-	case "grep":
+	case "grep", "rg":
 		return "Search for " + firstLine(text("pattern"), 120)
 	case "glob":
 		return "Find " + firstLine(text("pattern"), 120)
 	}
 	return "Use " + e.Data.ToolName
+}
+
+// patchAction names the first file an apply_patch call touches: a patch's
+// "*** Add File:", "*** Update File:" and "*** Delete File:" headers.
+func patchAction(patch, cwd string) string {
+	verbs := []struct{ header, verb string }{{"*** Add File: ", "Write "}, {"*** Update File: ", "Edit "}, {"*** Delete File: ", "Delete "}}
+	for _, line := range strings.Split(patch, "\n") {
+		for _, v := range verbs {
+			if file, ok := strings.CutPrefix(line, v.header); ok {
+				return v.verb + relative(cwd, strings.TrimSpace(file))
+			}
+		}
+	}
+	return ""
 }
