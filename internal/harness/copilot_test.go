@@ -168,6 +168,22 @@ func TestCopilotReportsAFailedRun(t *testing.T) {
 	}
 }
 
+// Events the formatter does not know are dropped, dotted or not; JSON that
+// is not an event still passes through.
+func TestCopilotDropsUnknownEvents(t *testing.T) {
+	in := `{"type":"assistant.reasoning_delta","data":{"deltaContent":"x"},"timestamp":"2026-12-24T09:21:41Z"}
+{"type":"prompt_cache_break","data":{"primaryReason":"unknown"},"ephemeral":true,"timestamp":"2026-12-24T09:21:41Z"}
+{"type":"note","data":{}}
+`
+	var out bytes.Buffer
+	if _, err := (Copilot{}).Format(strings.NewReader(in), &out, ""); err != nil {
+		t.Fatal(err)
+	}
+	if want := "{\"type\":\"note\",\"data\":{}}\n"; out.String() != want {
+		t.Fatalf("got %q, want %q", out.String(), want)
+	}
+}
+
 func TestCopilotFormatPassesOtherOutputThrough(t *testing.T) {
 	var out bytes.Buffer
 	in := "hello\n{\"not\":\"an event\"}\n{\"type\":broken\nnull\n"

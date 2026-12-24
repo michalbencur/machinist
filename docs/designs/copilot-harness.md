@@ -83,7 +83,8 @@ harnesses, the formatter **drops** event types it does not know instead of passi
 them through: a live CLI 1.0.129 run of a small review wrote 636 lines of 30
 types, over 550 of them deltas (`assistant.reasoning_delta`,
 `assistant.tool_call_delta`, …) and status changes, which made the job log
-unreadable. An event is a JSON object with a dotted `type` and a `timestamp`, or
+unreadable. An event is a JSON object with a `type` and a `timestamp` (not every
+type is dotted: an authenticated run adds `prompt_cache_break`, ~10 KB a line), or
 the terminal `result`; any other line still passes through (`eachLine`). The
 recorded run is `internal/harness/testdata/copilot-1.0.129.jsonl`. Known types:
 
@@ -133,12 +134,28 @@ a `copilot` step with no `COPILOT_GITHUB_TOKEN` exits with
 it for `git` and `gh`. The preflight is enough because a set
 `COPILOT_GITHUB_TOKEN` outranks it.
 
-A token that GitHub rejects does **not** fail the run in CLI 1.0.129 (verified
-live with a bogus `COPILOT_GITHUB_TOKEN` and no other credential): the CLI logs
-`Failed to fetch PAT user login (401)` to `~/.copilot/logs`, writes nothing about
-it to the JSON stream, answers anyway and exits 0. Machinist cannot see this, so
-a mistyped token shows up as a working step on the wrong account or plan. Check a
-new token by hand once (`copilot` interactive shows the signed-in user).
+A token GitHub rejects (expired, revoked, or minted on another host) behaves two
+ways in CLI 1.0.129, both verified live:
+
+- **No other credential:** the CLI fails in under a second with "Authentication
+  token found but could not be validated … 401 Bad credentials" on **stderr**,
+  writes a `result` with exit code 1 and no premium requests, and exits 1.
+- **Another credential present:** the CLI logs the 401 to `~/.copilot/logs` only,
+  then signs in with the next credential it finds and the run succeeds. On a
+  workstation that was the `gh` keyring login (`gho_`), so the run was billed to
+  that account. On a runner the next candidates are `GH_TOKEN` and
+  `GITHUB_TOKEN`, which is the case the preflight exists for; whether 1.0.129
+  falls through to `GH_TOKEN` after a rejected `COPILOT_GITHUB_TOKEN` is not yet
+  verified.
+
+A data-residency PAT is rejected by github.com, so `COPILOT_GH_HOST` (or
+`GH_HOST`) must name the tenant. 1.0.129 accepts both `<tenant>.ghe.com` and
+`https://<tenant>.ghe.com`.
+
+An authenticated session also loads Copilot's built-in GitHub MCP server
+(`github-mcp-server-*` tools: issues, pull requests, file contents, Actions logs)
+with the PAT, so the agent can reach the tenant's API with whatever the PAT
+grants. Another reason the PAT should carry only Copilot Requests.
 
 Stored interactive credentials (`copilot login`, the `login: true` runner
 pattern) are not supported for headless runs: the runner `env:` allowlist stays
@@ -199,13 +216,15 @@ air-gapped setups and instance-admin prerequisites are a distinct risk.
   README supported harnesses, `TERMINOLOGY.md`, runner setup notes for
   `COPILOT_GITHUB_TOKEN` / `GH_HOST`, k8s egress domains), MCP harness list in
   `internal/controlplane/mcp_http.go`.
-- [x] **1a. Live check** against Copilot CLI **1.0.129** with a real token
-  (2026-12-24): stdin without `-p` runs headless and exits 0, `--output-format
-  json` applies, and a review agent wrote `review.json` to a control directory
-  beside the workspace. The capture replaced the hand-written fixture and
-  changed the formatter: unknown events dropped, real tool names, `apply_patch`
-  string arguments, cost from `session.usage_checkpoint`. It also showed that a
-  rejected token does not fail the run (see Authentication).
+- [x] **1a. Live check** against Copilot CLI **1.0.129** (2026-12-24): stdin
+  without `-p` runs headless and exits 0, `--output-format json` applies, and a
+  review agent wrote `review.json` to a control directory beside the workspace.
+  The first captures authenticated through a workstation's `gh` login, not the
+  PAT (see Authentication); the final `machinist agent` run used only a GHE.com
+  data-residency PAT and `COPILOT_GH_HOST` in an empty environment. The capture
+  replaced the hand-written fixture and changed the formatter: unknown events
+  dropped (including the undotted `prompt_cache_break`), real tool names,
+  `apply_patch` string arguments, cost from `session.usage_checkpoint`.
 - [ ] **2. GHES offline mode.** Preflight accepts the
   `COPILOT_PROVIDER_GHES_*` + `COPILOT_OFFLINE` trio, tests, docs for the admin
   prerequisite. Depends on slice 1.

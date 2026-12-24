@@ -33,11 +33,12 @@ func (Copilot) Command(request Request) ([]string, string) {
 // events. GitHub publishes no schema for this stream, and a 1.0.x run writes
 // dozens of event types, most of them deltas and status changes (CLI 1.0.129
 // wrote 30 kinds and over 600 lines for a two-file review). The envelope is
-// stable: a dotted type and a timestamp, or the terminal result record. The
+// stable: a type and a timestamp, or the terminal result. Most types are dotted, but not all: an
+// authenticated run also writes prompt_cache_break, about 10 KB a line. The
 // formatter turns the events it knows into lines and drops the rest, so the
 // log stays readable; any line that is not an event passes through.
 func isCopilotEvent(e copilotEvent) bool {
-	return e.Type == "result" || (strings.Contains(e.Type, ".") && e.Timestamp != "")
+	return e.Type == "result" || (e.Type != "" && e.Timestamp != "")
 }
 
 type copilotEvent struct {
