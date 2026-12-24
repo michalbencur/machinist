@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/owainlewis/machinist/internal/harness"
 	"github.com/owainlewis/machinist/internal/protocol"
@@ -33,11 +34,13 @@ func newAgentCommand(options *commandOptions) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			// Copilot reads COPILOT_GITHUB_TOKEN before the run's GH_TOKEN.
-			// Fail before starting it so a step never sends the repository's
-			// GitHub token to the Copilot API.
-			if agent.Harness == "copilot" && strings.TrimSpace(os.Getenv("COPILOT_GITHUB_TOKEN")) == "" {
-				return errors.New("copilot: set COPILOT_GITHUB_TOKEN in the runner's env: to a fine-grained personal access token with the Copilot Requests permission (classic ghp_ tokens are not supported). Without it Copilot would try the run's GH_TOKEN, which is scoped to the repository and cannot make Copilot requests. Stored copilot login credentials are not used for headless runs")
+			// Copilot reads COPILOT_GITHUB_TOKEN before the run's GH_TOKEN, and
+			// falls back to GH_TOKEN when the host rejects it. Check the token
+			// first so a step never sends the repository's token to Copilot.
+			if agent.Harness == "copilot" {
+				if err := checkCopilotToken(command.Context(), options.stderr, os.Getenv, time.Now()); err != nil {
+					return err
+				}
 			}
 			argv, stdin := agent.Command(system, task)
 			usagePath := filepath.Join(control, harness.UsageFile)

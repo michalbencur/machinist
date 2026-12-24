@@ -131,8 +131,18 @@ a `copilot` step with no `COPILOT_GITHUB_TOKEN` exits with
 > which is scoped to the repository and cannot make Copilot requests.
 
 `GH_TOKEN` is **not** stripped from the child environment: the agent's shell needs
-it for `git` and `gh`. The preflight is enough because a set
-`COPILOT_GITHUB_TOKEN` outranks it.
+it for `git` and `gh`. A set `COPILOT_GITHUB_TOKEN` outranks it only while the
+host accepts it (see below), so the preflight also checks the token
+(`internal/cli/copilot.go`): `GET /user` on the host's API (`api.github.com`,
+`api.<tenant>.ghe.com`, or `<host>/api/v3`), the host taken from
+`COPILOT_GH_HOST`, then `GH_HOST`, scheme and trailing slash dropped. Anything
+but 200 (a 401, another status, or no answer within 15 seconds) fails the step
+before Copilot starts, naming the host and, for a 401 on github.com, the
+`COPILOT_GH_HOST` fix. When the host reports the token's expiry
+(`GitHub-Authentication-Token-Expiration`, fine-grained tokens) and it is under
+seven days away, the step warns on stderr. Verified live: a bogus token, and the
+real data-residency token without `COPILOT_GH_HOST`, both stop before Copilot
+starts; with the host set the step runs.
 
 A token GitHub rejects (expired, revoked, or minted on another host) behaves two
 ways in CLI 1.0.129, both verified live:
@@ -144,9 +154,9 @@ ways in CLI 1.0.129, both verified live:
   then signs in with the next credential it finds and the run succeeds. On a
   workstation that was the `gh` keyring login (`gho_`), so the run was billed to
   that account. On a runner the next candidates are `GH_TOKEN` and
-  `GITHUB_TOKEN`, which is the case the preflight exists for; whether 1.0.129
-  falls through to `GH_TOKEN` after a rejected `COPILOT_GITHUB_TOKEN` is not yet
-  verified.
+  `GITHUB_TOKEN`. Whether 1.0.129 falls through to `GH_TOKEN` after a rejected
+  `COPILOT_GITHUB_TOKEN` is not verified; the preflight's token check makes it
+  moot, because Copilot never starts with a token the host rejects.
 
 A data-residency PAT is rejected by github.com, so `COPILOT_GH_HOST` (or
 `GH_HOST`) must name the tenant. 1.0.129 accepts both `<tenant>.ghe.com` and
@@ -175,9 +185,9 @@ configuration: these are plain runner `env:` entries.
 - **Kubernetes:** the gVisor image likewise ships the CLI. The egress proxy
   defaults allow `api.githubcopilot.com` and the per-plan endpoints
   `api.individual.githubcopilot.com`, `api.business.githubcopilot.com` and
-  `api.enterprise.githubcopilot.com`; a data-residency tenant adds its
-  enterprise host and its `copilot-api.<subdomain>.ghe.com` endpoint to
-  `allowed_hosts`. `/home/agent` is already writable.
+  `api.enterprise.githubcopilot.com`; a data-residency tenant adds
+  `api.<subdomain>.ghe.com` (the preflight and the CLI both check the token
+  there) and `copilot-api.<subdomain>.ghe.com` to `allowed_hosts`. `/home/agent` is already writable.
 
 ### Copilot CLI vs the Copilot SDK
 

@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -341,7 +344,19 @@ func TestCopilotAgentNeedsItsToken(t *testing.T) {
 			t.Fatalf("copilot ran with COPILOT_GITHUB_TOKEN = %q", token)
 		}
 	}
-	t.Setenv("COPILOT_GITHUB_TOKEN", "github_pat_test")
+	// A token the host rejects stops the step too: Copilot would fall back
+	// to GH_TOKEN.
+	fakeCopilotAPI(t, "github_pat_good", "")
+	t.Setenv("COPILOT_GITHUB_TOKEN", "github_pat_expired")
+	stdout.Reset()
+	stderr.Reset()
+	if code := Execute(t.Context(), []string{"agent", "build"}, strings.NewReader(""), &stdout, &stderr, "test"); code == 0 || !strings.Contains(stderr.String(), "github.com rejected COPILOT_GITHUB_TOKEN") {
+		t.Fatalf("code = %d, stderr = %q", code, stderr.String())
+	}
+	if _, err := os.Stat(logFile); err == nil {
+		t.Fatal("copilot ran with a rejected token")
+	}
+	t.Setenv("COPILOT_GITHUB_TOKEN", "github_pat_good")
 	stdout.Reset()
 	stderr.Reset()
 	if code := Execute(t.Context(), []string{"agent", "build"}, strings.NewReader(""), &stdout, &stderr, "test"); code != 0 {
@@ -349,6 +364,82 @@ func TestCopilotAgentNeedsItsToken(t *testing.T) {
 	}
 	if _, err := os.ReadFile(logFile); err != nil {
 		t.Fatalf("copilot did not run: %v", err)
+	}
+}
+
+// fakeCopilotAPI serves GET /user for each host, accepting only token, and
+// reports expires as the token's expiry when set.
+func fakeCopilotAPI(t *testing.T, token, expires string) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/user" || r.Header.Get("Authorization") != "Bearer "+token {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if expires != "" {
+			w.Header().Set("GitHub-Authentication-Token-Expiration", expires)
+		}
+		_, _ = w.Write([]byte(`{"login":"bot"}`))
+	}))
+	t.Cleanup(server.Close)
+	original := copilotAPIBase
+	copilotAPIBase = func(string) string { return server.URL }
+	t.Cleanup(func() { copilotAPIBase = original })
+	return server
+}
+
+func TestCopilotTokenCheck(t *testing.T) {
+	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
+	env := func(values map[string]string) func(string) string {
+		return func(key string) string { return values[key] }
+	}
+	t.Run("expires soon", func(t *testing.T) {
+		fakeCopilotAPI(t, "github_pat_good", "2026-12-27 09:00:00 UTC")
+		var stderr bytes.Buffer
+		if err := checkCopilotToken(t.Context(), &stderr, env(map[string]string{"COPILOT_GITHUB_TOKEN": "github_pat_good"}), now); err != nil {
+			t.Fatal(err)
+		}
+		if want := "machinist: warning: COPILOT_GITHUB_TOKEN expires 2026-12-27 09:00 UTC; make a new one before then\n"; stderr.String() != want {
+			t.Fatalf("stderr = %q", stderr.String())
+		}
+	})
+	t.Run("expires later", func(t *testing.T) {
+		fakeCopilotAPI(t, "github_pat_good", "2027-03-01 09:00:00 UTC")
+		var stderr bytes.Buffer
+		if err := checkCopilotToken(t.Context(), &stderr, env(map[string]string{"COPILOT_GITHUB_TOKEN": "github_pat_good"}), now); err != nil || stderr.Len() != 0 {
+			t.Fatalf("err = %v, stderr = %q", err, stderr.String())
+		}
+	})
+	t.Run("rejected on a data-residency host", func(t *testing.T) {
+		fakeCopilotAPI(t, "github_pat_good", "")
+		err := checkCopilotToken(t.Context(), io.Discard, env(map[string]string{"COPILOT_GITHUB_TOKEN": "github_pat_other", "COPILOT_GH_HOST": "https://octo.ghe.com/"}), now)
+		if err == nil || !strings.Contains(err.Error(), "octo.ghe.com rejected") || strings.Contains(err.Error(), "set COPILOT_GH_HOST") {
+			t.Fatalf("err = %v", err)
+		}
+	})
+	t.Run("host error fails closed", func(t *testing.T) {
+		server := fakeCopilotAPI(t, "github_pat_good", "")
+		server.Close()
+		err := checkCopilotToken(t.Context(), io.Discard, env(map[string]string{"COPILOT_GITHUB_TOKEN": "github_pat_good"}), now)
+		if err == nil || !strings.Contains(err.Error(), "could not check") {
+			t.Fatalf("err = %v", err)
+		}
+	})
+}
+
+func TestCopilotHostAndAPI(t *testing.T) {
+	for _, test := range []struct{ copilotHost, ghHost, host, api string }{
+		{"", "", "github.com", "https://api.github.com"},
+		{"https://octo.ghe.com/", "", "octo.ghe.com", "https://api.octo.ghe.com"},
+		{"", "octo.ghe.com", "octo.ghe.com", "https://api.octo.ghe.com"},
+		{"octo.ghe.com", "github.example.com", "octo.ghe.com", "https://api.octo.ghe.com"},
+		{"", "github.example.com", "github.example.com", "https://github.example.com/api/v3"},
+	} {
+		env := map[string]string{"COPILOT_GH_HOST": test.copilotHost, "GH_HOST": test.ghHost}
+		host := copilotHost(func(key string) string { return env[key] })
+		if host != test.host || copilotAPIBase(host) != test.api {
+			t.Errorf("COPILOT_GH_HOST=%q GH_HOST=%q: host %q, api %q", test.copilotHost, test.ghHost, host, copilotAPIBase(host))
+		}
 	}
 }
 
