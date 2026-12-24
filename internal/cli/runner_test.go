@@ -582,7 +582,7 @@ func TestRunnerStartDiagnosticsAndMissingEnv(t *testing.T) {
 		out := stderr.String()
 		for _, want := range []string{
 			"machinist: runner harnesses: none; labels: none",
-			"machinist: warning: no agent harnesses found on PATH (checked: agy, claude, codex, pi)",
+			"machinist: warning: no agent harnesses found on PATH (checked: agy, claude, codex, copilot, pi)",
 		} {
 			if !strings.Contains(out, want) {
 				t.Fatalf("stderr missing %q:\n%s", want, out)

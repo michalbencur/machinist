@@ -7,6 +7,7 @@ const modelPlaceholders = {
   agy: "Harness default (e.g. gemini-4-neon-high)",
   claude: "Harness default (e.g. sonnet, opus, haiku)",
   codex: "Harness default (e.g. gpt-5-codex, gpt-5)",
+  copilot: "Harness default (e.g. gpt-5.4, claude-sonnet-4.5)",
   pi: "Harness default (e.g. claude-sonnet-4-5)",
 };
 

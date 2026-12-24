@@ -47,7 +47,7 @@ func (c Connector) PrintInstall(out io.Writer) error {
 
 // defaultAllowedHosts are what agents need to reach their model, GitHub and the
 // common package registries. Operators add more with allowed_hosts.
-var defaultAllowedHosts = []string{"chatgpt.com", "auth.openai.com", "api.openai.com", "api.anthropic.com", "registry.npmjs.org", "proxy.golang.org", "storage.googleapis.com", "sum.golang.org", "pypi.org", "files.pythonhosted.org", "github.com", "codeload.github.com", "api.github.com", "uploads.github.com"}
+var defaultAllowedHosts = []string{"chatgpt.com", "auth.openai.com", "api.openai.com", "api.anthropic.com", "api.githubcopilot.com", "api.enterprise.githubcopilot.com", "api.business.githubcopilot.com", "api.individual.githubcopilot.com", "registry.npmjs.org", "proxy.golang.org", "storage.googleapis.com", "sum.golang.org", "pypi.org", "files.pythonhosted.org", "github.com", "codeload.github.com", "api.github.com", "uploads.github.com"}
 
 func (c Connector) InstallObjects() []map[string]any {
 	object := func(kind, name string, spec any) map[string]any {

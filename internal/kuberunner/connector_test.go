@@ -172,7 +172,7 @@ func TestInstallAllowsModelsGitHubAndConfiguredHosts(t *testing.T) {
 	cfg := configuration()
 	cfg.AllowedHosts = []string{"registry.example.test"}
 	text := string(mustJSON((Connector{Config: cfg}).InstallObjects()))
-	for _, host := range []string{"api.anthropic.com", "storage.googleapis.com", "github.com", "api.github.com", "uploads.github.com", "registry.example.test"} {
+	for _, host := range []string{"api.anthropic.com", "api.business.githubcopilot.com", "api.individual.githubcopilot.com", "storage.googleapis.com", "github.com", "api.github.com", "uploads.github.com", "registry.example.test"} {
 		if !strings.Contains(text, host) {
 			t.Fatalf("%s is blocked", host)
 		}

@@ -45,7 +45,7 @@
     },
     "harness": {
       "type": "string",
-      "enum": ["agy", "claude", "codex", "pi"]
+      "enum": ["agy", "claude", "codex", "copilot", "pi"]
     },
     "agentDefaults": {
       "description": "Optional factory-wide fallback harness and model settings for agents/*.md. Setting a non-empty model requires setting harness.",

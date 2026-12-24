@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/owainlewis/machinist/internal/harness"
 	"github.com/owainlewis/machinist/internal/protocol"
@@ -32,6 +33,14 @@ func newAgentCommand(options *commandOptions) *cobra.Command {
 			system, task, agent, err := agentTurn(control, args[0])
 			if err != nil {
 				return err
+			}
+			// Copilot reads COPILOT_GITHUB_TOKEN before the run's GH_TOKEN, and
+			// falls back to GH_TOKEN when the host rejects it. Check the token
+			// first so a step never sends the repository's token to Copilot.
+			if agent.Harness == "copilot" {
+				if err := checkCopilotToken(command.Context(), options.stderr, os.Getenv, time.Now()); err != nil {
+					return err
+				}
 			}
 			argv, stdin := agent.Command(system, task)
 			usagePath := filepath.Join(control, harness.UsageFile)
